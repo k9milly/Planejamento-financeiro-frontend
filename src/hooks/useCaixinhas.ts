@@ -40,7 +40,7 @@ export function useAtualizarCaixinha(contaId: string) {
       dados,
     }: {
       id: string;
-      dados: Partial<{ nome: string; metaId: string | null }>;
+      dados: Partial<{ nome: string; metaId: string | null; saldoInicial: number }>;
     }) => api.atualizarCaixinha(contaId, id, dados),
     onSuccess: () => invalidarTudo(qc, contaId),
   });

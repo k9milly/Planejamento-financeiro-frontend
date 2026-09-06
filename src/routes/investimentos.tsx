@@ -128,6 +128,10 @@ function ContaCaixinhasGrupo({ conta, year }: { conta: Conta; year: number }) {
 
   function openEdit(caixinha: Caixinha) {
     setEditando(caixinha);
+    // Fica em branco de propósito, não é um valor zerado: `CaixinhaOut` nunca
+    // devolve `saldo_inicial` (só o `saldo` já calculado, ver api-client.ts),
+    // então não há como pré-preencher com o valor atual. Em branco === "não
+    // mexe" no salvar() abaixo, o que casa com o exclude_unset do backend.
     setForm({ nome: caixinha.nome, metaId: caixinha.metaId ?? "", saldoInicial: "" });
     setOpen(true);
   }
@@ -138,10 +142,26 @@ function ContaCaixinhasGrupo({ conta, year }: { conta: Conta; year: number }) {
       return;
     }
     if (editando) {
+      const bruto = form.saldoInicial.trim();
+      let saldoInicial: number | undefined;
+      if (bruto !== "") {
+        const n = Number(bruto.replace(",", "."));
+        if (Number.isNaN(n) || n < 0) {
+          toast.error("Saldo inicial inválido.");
+          return;
+        }
+        saldoInicial = n;
+      }
       atualizar
         .mutateAsync({
           id: editando.id,
-          dados: { nome: form.nome.trim(), metaId: form.metaId || null },
+          dados: {
+            nome: form.nome.trim(),
+            metaId: form.metaId || null,
+            // Ausente = não mexe (campo deixado em branco); só manda quando a
+            // pessoa de fato digitou algo, "0" incluso, pra poder zerar.
+            ...(saldoInicial !== undefined ? { saldoInicial } : {}),
+          },
         })
         .then(() => {
           toast.success("Caixinha atualizada.");
@@ -323,22 +343,30 @@ function ContaCaixinhasGrupo({ conta, year }: { conta: Conta; year: number }) {
                 ))}
               </select>
             </div>
-            {!editando && (
-              <div className="grid gap-2">
-                <Label htmlFor="cx-saldo">Saldo inicial (opcional)</Label>
-                <Input
-                  id="cx-saldo"
-                  inputMode="decimal"
-                  placeholder="0,00"
-                  value={form.saldoInicial}
-                  onChange={(e) => setForm({ ...form, saldoInicial: e.target.value })}
-                />
-                <p className="text-xs text-muted-foreground">
-                  Pra dar nome a dinheiro que já está guardado. Até {formatBRL(semCaixinha)}{" "}
-                  disponível sem caixinha nesta conta.
-                </p>
-              </div>
-            )}
+            <div className="grid gap-2">
+              <Label htmlFor="cx-saldo">Saldo inicial{editando ? "" : " (opcional)"}</Label>
+              <Input
+                id="cx-saldo"
+                inputMode="decimal"
+                placeholder={editando ? "Deixe em branco pra manter" : "0,00"}
+                value={form.saldoInicial}
+                onChange={(e) => setForm({ ...form, saldoInicial: e.target.value })}
+              />
+              <p className="text-xs text-muted-foreground">
+                {editando ? (
+                  <>
+                    Deixe em branco pra manter o saldo inicial atual — pra zerar, digite 0. Teto
+                    aproximado pra mudar: {formatBRL(semCaixinha + editando.saldo)} nesta caixinha
+                    (se passar, a mensagem de erro traz o valor exato).
+                  </>
+                ) : (
+                  <>
+                    Pra dar nome a dinheiro que já está guardado. Até {formatBRL(semCaixinha)}{" "}
+                    disponível sem caixinha nesta conta.
+                  </>
+                )}
+              </p>
+            </div>
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setOpen(false)}>

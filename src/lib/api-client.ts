@@ -1078,7 +1078,11 @@ export const api = {
   atualizarCaixinha: (
     contaId: string,
     caixinhaId: string,
-    dados: Partial<{ nome: string; metaId: string | null }>,
+    // `saldoInicial` ausente não mexe no valor (o PATCH usa exclude_unset no
+    // backend); `0` é o jeito de zerar — o backend recusa `null` com 422
+    // ("a caixinha sempre tem um valor de partida, nem que seja zero"), por
+    // isso não aceitamos `null` aqui também.
+    dados: Partial<{ nome: string; metaId: string | null; saldoInicial: number }>,
   ) =>
     requisitar<CaixinhaOut>(`/contas/${contaId}/caixinhas/${caixinhaId}`, {
       method: "PATCH",
@@ -1087,6 +1091,7 @@ export const api = {
         ...(dados.metaId !== undefined
           ? { meta_id: dados.metaId ? Number(dados.metaId) : null }
           : {}),
+        ...(dados.saldoInicial !== undefined ? { saldo_inicial: s(dados.saldoInicial) } : {}),
       }),
     }).then(paraCaixinha),
   excluirCaixinha: (contaId: string, caixinhaId: string) =>
