@@ -14,7 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { MONTHS, YEAR } from "@/lib/finance-data";
+import { ANO_ATUAL, MONTHS } from "@/lib/finance-data";
 import { usePeriod } from "./period-context";
 import { cn } from "@/lib/utils";
 
@@ -55,7 +55,7 @@ function PeriodFilter() {
         value={year}
         onChange={(e) => setYear(Number(e.target.value))}
       >
-        {[YEAR - 1, YEAR].map((y) => (
+        {[ANO_ATUAL - 1, ANO_ATUAL].map((y) => (
           <option key={y} value={y}>
             {y}
           </option>

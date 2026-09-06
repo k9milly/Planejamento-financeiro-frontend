@@ -157,7 +157,10 @@ export const hojeLocal = (): string => {
   return `${ano}-${mes}-${dia}`;
 };
 
-export const YEAR = 2026;
+// Antes era uma constante escrita na mão (`2026`) — funcionava só por
+// coincidência e travaria o seletor de ano (AppShell) em janeiro do ano
+// seguinte, quando o ano corrente deixasse de aparecer nas opções.
+export const ANO_ATUAL = new Date().getFullYear();
 
 export const ROTULO_TIPO_LANCAMENTO: Record<TipoLancamento, string> = {
   entrada: "Entrada",
