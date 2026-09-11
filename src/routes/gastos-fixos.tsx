@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/finance/AppShell";
+import { ConfirmarExclusao } from "@/components/finance/ConfirmarExclusao";
 import { usePeriod } from "@/components/finance/period-context";
 import { useCategorias } from "@/hooks/useCategorias";
 import { useContas } from "@/hooks/useContas";
@@ -97,6 +98,7 @@ function GastosFixosPage() {
 
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<GastoFixo | null>(null);
+  const [confirmando, setConfirmando] = useState<GastoFixo | null>(null);
   const [form, setForm] = useState<FormState>(() =>
     emptyForm(accounts[0]?.id ?? "", categorias[0]?.id ?? ""),
   );
@@ -147,10 +149,14 @@ function GastosFixosPage() {
       .catch((e) => toast.error(e instanceof Error ? e.message : "Não foi possível salvar."));
   }
 
-  function excluir(id: string) {
+  function confirmarExclusao() {
+    if (!confirmando) return;
     excluirMutacao
-      .mutateAsync(id)
-      .then(() => toast.success("Gasto fixo excluído."))
+      .mutateAsync(confirmando.id)
+      .then(() => {
+        toast.success("Gasto fixo excluído.");
+        setConfirmando(null);
+      })
       .catch((e) => toast.error(e instanceof Error ? e.message : "Não foi possível excluir."));
   }
 
@@ -239,7 +245,7 @@ function GastosFixosPage() {
                         variant="ghost"
                         size="icon"
                         aria-label="Excluir"
-                        onClick={() => excluir(g.id)}
+                        onClick={() => setConfirmando(g)}
                       >
                         <Trash2 size={16} className="text-expense" />
                       </Button>
@@ -371,6 +377,27 @@ function GastosFixosPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ConfirmarExclusao
+        aberto={confirmando !== null}
+        aoFechar={() => setConfirmando(null)}
+        titulo="Excluir gasto fixo?"
+        confirmando={excluirMutacao.isPending}
+        aoConfirmar={confirmarExclusao}
+      >
+        {confirmando && (
+          <>
+            <p>
+              <strong>{confirmando.descricao}</strong> — {formatBRL(confirmando.valor)}, vencimento
+              dia {confirmando.diaVencimento}.
+            </p>
+            <p>
+              Os lançamentos já gerados por ele (meses já marcados como pagos) permanecem — só o
+              modelo recorrente é removido, não o histórico.
+            </p>
+          </>
+        )}
+      </ConfirmarExclusao>
     </AppShell>
   );
 }

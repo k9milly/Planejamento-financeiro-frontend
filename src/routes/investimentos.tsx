@@ -3,6 +3,7 @@ import { useState } from "react";
 import { ArrowLeftRight, PiggyBank, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/finance/AppShell";
+import { ConfirmarExclusao } from "@/components/finance/ConfirmarExclusao";
 import { usePeriod } from "@/components/finance/period-context";
 import {
   useAtualizarCaixinha,
@@ -99,6 +100,7 @@ function ContaCaixinhasGrupo({ conta, year }: { conta: Conta; year: number }) {
 
   const [open, setOpen] = useState(false);
   const [editando, setEditando] = useState<Caixinha | null>(null);
+  const [confirmando, setConfirmando] = useState<Caixinha | null>(null);
   const [form, setForm] = useState<FormCaixinha>(emptyForm());
   const [transferOpen, setTransferOpen] = useState(false);
   const [origemId, setOrigemId] = useState("");
@@ -184,10 +186,14 @@ function ContaCaixinhasGrupo({ conta, year }: { conta: Conta; year: number }) {
       .catch((e) => toast.error(e instanceof Error ? e.message : "Não foi possível criar."));
   }
 
-  function desativar(id: string) {
+  function confirmarDesativacao() {
+    if (!confirmando) return;
     excluir
-      .mutateAsync(id)
-      .then(() => toast.success('Caixinha desativada — o saldo voltou pra "sem caixinha".'))
+      .mutateAsync(confirmando.id)
+      .then(() => {
+        toast.success('Caixinha desativada — o saldo voltou pra "sem caixinha".');
+        setConfirmando(null);
+      })
       .catch((e) => toast.error(e instanceof Error ? e.message : "Não foi possível desativar."));
   }
 
@@ -280,7 +286,7 @@ function ContaCaixinhasGrupo({ conta, year }: { conta: Conta; year: number }) {
                     variant="ghost"
                     size="icon"
                     aria-label={`Desativar ${c.nome}`}
-                    onClick={() => desativar(c.id)}
+                    onClick={() => setConfirmando(c)}
                     className="size-7"
                   >
                     <Trash2 size={13} className="text-expense" />
@@ -438,6 +444,27 @@ function ContaCaixinhasGrupo({ conta, year }: { conta: Conta; year: number }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ConfirmarExclusao
+        aberto={confirmando !== null}
+        aoFechar={() => setConfirmando(null)}
+        titulo="Desativar caixinha?"
+        rotuloConfirmar="Desativar"
+        confirmando={excluir.isPending}
+        aoConfirmar={confirmarDesativacao}
+      >
+        {confirmando && (
+          <>
+            <p>
+              <strong>{confirmando.nome}</strong> — {formatBRL(confirmando.saldo)}.
+            </p>
+            <p>
+              Nunca é apagada de verdade, só desativada — o saldo dela volta a contar como "sem
+              caixinha" nesta conta.
+            </p>
+          </>
+        )}
+      </ConfirmarExclusao>
     </section>
   );
 }

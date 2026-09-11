@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/finance/AppShell";
+import { ConfirmarExclusao } from "@/components/finance/ConfirmarExclusao";
 import { usePeriod } from "@/components/finance/period-context";
 import { useCaixinhas } from "@/hooks/useCaixinhas";
 import { useCategorias } from "@/hooks/useCategorias";
@@ -136,6 +137,7 @@ function LancamentosPage() {
 
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Lancamento | null>(null);
+  const [confirmando, setConfirmando] = useState<Lancamento | null>(null);
   const [form, setForm] = useState<FormState>(() =>
     emptyForm(accounts[0]?.id ?? "", categorias[0]?.id ?? ""),
   );
@@ -286,10 +288,17 @@ function LancamentosPage() {
       .catch((e) => toast.error(e instanceof Error ? e.message : "A operação falhou."));
   }
 
-  function excluir(id: string) {
+  function confirmarExclusao() {
+    if (!confirmando) return;
     excluirMutacao
-      .mutateAsync(id)
-      .then(() => toast.success("Lançamento excluído."))
+      .mutateAsync(confirmando.id)
+      .then(() => {
+        toast.success("Lançamento excluído.");
+        setConfirmando(null);
+      })
+      // Não fecha aqui: um 422 (ex.: apagaria um "guardado" que deixaria uma
+      // caixinha negativa) precisa continuar visível, não sumir atrás de um
+      // diálogo já fechado.
       .catch((e) => toast.error(e instanceof Error ? e.message : "Não foi possível excluir."));
   }
 
@@ -421,7 +430,7 @@ function LancamentosPage() {
                       variant="ghost"
                       size="icon"
                       aria-label="Excluir"
-                      onClick={() => excluir(t.id)}
+                      onClick={() => setConfirmando(t)}
                     >
                       <Trash2 size={16} className="text-expense" />
                     </Button>
@@ -624,6 +633,24 @@ function LancamentosPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ConfirmarExclusao
+        aberto={confirmando !== null}
+        aoFechar={() => setConfirmando(null)}
+        titulo="Excluir lançamento?"
+        confirmando={excluirMutacao.isPending}
+        aoConfirmar={confirmarExclusao}
+      >
+        {confirmando && (
+          <>
+            <p>
+              <strong>{confirmando.descricao}</strong> — {formatBRL(confirmando.valor)} em{" "}
+              {formatDate(confirmando.data)}.
+            </p>
+            <p>Esta ação não pode ser desfeita.</p>
+          </>
+        )}
+      </ConfirmarExclusao>
     </AppShell>
   );
 }
