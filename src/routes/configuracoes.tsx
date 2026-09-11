@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { CreditCard, Pencil, Plus, Trash2, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/finance/AppShell";
+import { ConfirmarExclusao } from "@/components/finance/ConfirmarExclusao";
 import { MetaPoupancaSection } from "@/components/finance/MetaPoupancaSection";
 import { usePeriod } from "@/components/finance/period-context";
 import {
@@ -154,6 +155,7 @@ function ContasSection() {
 
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Conta | null>(null);
+  const [confirmando, setConfirmando] = useState<Conta | null>(null);
   const [form, setForm] = useState<ContaForm>(emptyContaForm());
   const [pagando, setPagando] = useState<Conta | null>(null);
 
@@ -210,10 +212,14 @@ function ContasSection() {
       );
   }
 
-  function excluirConta(conta: Conta) {
+  function confirmarExclusaoConta() {
+    if (!confirmando) return;
     excluir
-      .mutateAsync(conta.id)
-      .then(() => toast.success("Conta excluída."))
+      .mutateAsync(confirmando.id)
+      .then(() => {
+        toast.success("Conta excluída.");
+        setConfirmando(null);
+      })
       .catch((e) =>
         toast.error(e instanceof Error ? e.message : "Não foi possível excluir a conta."),
       );
@@ -263,7 +269,7 @@ function ContasSection() {
                   variant="ghost"
                   size="icon"
                   aria-label="Excluir conta"
-                  onClick={() => excluirConta(conta)}
+                  onClick={() => setConfirmando(conta)}
                 >
                   <Trash2 size={16} className="text-expense" />
                 </Button>
@@ -276,7 +282,7 @@ function ContasSection() {
             cartao={cartao}
             ano={year}
             onEditar={() => openEdit(cartao)}
-            onExcluir={() => excluirConta(cartao)}
+            onExcluir={() => setConfirmando(cartao)}
             onPagar={() => setPagando(cartao)}
           />
         ))}
@@ -362,6 +368,27 @@ function ContasSection() {
           onFechar={() => setPagando(null)}
         />
       )}
+
+      <ConfirmarExclusao
+        aberto={confirmando !== null}
+        aoFechar={() => setConfirmando(null)}
+        titulo="Excluir conta?"
+        confirmando={excluir.isPending}
+        aoConfirmar={confirmarExclusaoConta}
+      >
+        {confirmando && (
+          <>
+            <p>
+              <strong>{confirmando.nome}</strong>
+            </p>
+            <p>
+              Se esta conta nunca teve lançamento, gasto fixo, fatura ou caixinha, ela é apagada de
+              verdade. Se já teve movimentação, fica desativada em vez de apagada — some dos
+              formulários, mas o histórico continua intacto.
+            </p>
+          </>
+        )}
+      </ConfirmarExclusao>
     </section>
   );
 }
@@ -518,6 +545,7 @@ function CategoriasSection() {
 
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Categoria | null>(null);
+  const [confirmando, setConfirmando] = useState<Categoria | null>(null);
   const [form, setForm] = useState<CategoriaForm>(emptyCategoriaForm());
 
   function openNew() {
@@ -569,10 +597,14 @@ function CategoriasSection() {
       .catch((e) => toast.error(e instanceof Error ? e.message : "Não foi possível atualizar."));
   }
 
-  function excluirCategoria(categoria: Categoria) {
+  function confirmarExclusaoCategoria() {
+    if (!confirmando) return;
     excluir
-      .mutateAsync(categoria.id)
-      .then(() => toast.success("Categoria excluída."))
+      .mutateAsync(confirmando.id)
+      .then(() => {
+        toast.success("Categoria excluída.");
+        setConfirmando(null);
+      })
       .catch((e) =>
         toast.error(e instanceof Error ? e.message : "Não foi possível excluir a categoria."),
       );
@@ -625,7 +657,7 @@ function CategoriasSection() {
                 variant="ghost"
                 size="icon"
                 aria-label="Excluir categoria"
-                onClick={() => excluirCategoria(categoria)}
+                onClick={() => setConfirmando(categoria)}
               >
                 <Trash2 size={16} className="text-expense" />
               </Button>
@@ -691,6 +723,27 @@ function CategoriasSection() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ConfirmarExclusao
+        aberto={confirmando !== null}
+        aoFechar={() => setConfirmando(null)}
+        titulo="Excluir categoria?"
+        confirmando={excluir.isPending}
+        aoConfirmar={confirmarExclusaoCategoria}
+      >
+        {confirmando && (
+          <>
+            <p>
+              <strong>{confirmando.nome}</strong>
+            </p>
+            <p>
+              Se esta categoria nunca foi usada em nenhum lançamento, ela é apagada de verdade. Se
+              já foi usada, fica desativada em vez de apagada — os lançamentos antigos continuam
+              mostrando ela.
+            </p>
+          </>
+        )}
+      </ConfirmarExclusao>
     </section>
   );
 }

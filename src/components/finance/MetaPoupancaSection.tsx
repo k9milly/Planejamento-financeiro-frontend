@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Plus, Target, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { ConfirmarExclusao } from "@/components/finance/ConfirmarExclusao";
 import {
   useCriarMetaPoupanca,
   useExcluirMetaPoupanca,
@@ -52,6 +53,7 @@ export function MetaPoupancaSection() {
 
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm());
+  const [confirmando, setConfirmando] = useState<{ id: string; rotulo: string } | null>(null);
 
   function openNew() {
     // Sugere o tipo que ainda não tem meta ativa — criar do mesmo tipo que
@@ -84,10 +86,14 @@ export function MetaPoupancaSection() {
       .catch((e) => toast.error(e instanceof Error ? e.message : "Não foi possível criar a meta."));
   }
 
-  function remover(id: string) {
+  function confirmarRemocao() {
+    if (!confirmando) return;
     excluir
-      .mutateAsync(id)
-      .then(() => toast.success("Meta desativada."))
+      .mutateAsync(confirmando.id)
+      .then(() => {
+        toast.success("Meta desativada.");
+        setConfirmando(null);
+      })
       .catch((e) => toast.error(e instanceof Error ? e.message : "Não foi possível desativar."));
   }
 
@@ -118,7 +124,7 @@ export function MetaPoupancaSection() {
                   variant="ghost"
                   size="icon"
                   aria-label="Desativar meta mensal"
-                  onClick={() => remover(data.mensal!.id)}
+                  onClick={() => setConfirmando({ id: data.mensal!.id, rotulo: "meta mensal" })}
                 >
                   <Trash2 size={14} className="text-expense" />
                 </Button>
@@ -143,7 +149,7 @@ export function MetaPoupancaSection() {
                   variant="ghost"
                   size="icon"
                   aria-label="Desativar meta com prazo"
-                  onClick={() => remover(data.prazo!.id)}
+                  onClick={() => setConfirmando({ id: data.prazo!.id, rotulo: "meta com prazo" })}
                 >
                   <Trash2 size={14} className="text-expense" />
                 </Button>
@@ -235,6 +241,22 @@ export function MetaPoupancaSection() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ConfirmarExclusao
+        aberto={confirmando !== null}
+        aoFechar={() => setConfirmando(null)}
+        titulo="Desativar meta de poupança?"
+        rotuloConfirmar="Desativar"
+        confirmando={excluir.isPending}
+        aoConfirmar={confirmarRemocao}
+      >
+        {confirmando && (
+          <p>
+            A {confirmando.rotulo} nunca é apagada de verdade — ela vira histórico, do mesmo jeito
+            que acontece ao ser substituída por uma nova.
+          </p>
+        )}
+      </ConfirmarExclusao>
     </section>
   );
 }

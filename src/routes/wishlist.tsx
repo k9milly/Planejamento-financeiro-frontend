@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Check, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/finance/AppShell";
+import { ConfirmarExclusao } from "@/components/finance/ConfirmarExclusao";
 import { usePeriod } from "@/components/finance/period-context";
 import { useResumo } from "@/hooks/useResumo";
 import {
@@ -75,6 +76,7 @@ function WishlistPage() {
 
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Desejo | null>(null);
+  const [confirmando, setConfirmando] = useState<Desejo | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm());
 
   // "Total guardado" não tem endpoint próprio — é a soma do `guardado` de
@@ -134,10 +136,14 @@ function WishlistPage() {
       .catch((e) => toast.error(e instanceof Error ? e.message : "Não foi possível atualizar."));
   }
 
-  function excluir(id: string) {
+  function confirmarExclusao() {
+    if (!confirmando) return;
     excluirMutacao
-      .mutateAsync(id)
-      .then(() => toast.success("Desejo removido."))
+      .mutateAsync(confirmando.id)
+      .then(() => {
+        toast.success("Desejo removido.");
+        setConfirmando(null);
+      })
       .catch((e) => toast.error(e instanceof Error ? e.message : "Não foi possível excluir."));
   }
 
@@ -192,7 +198,7 @@ function WishlistPage() {
                 variant="ghost"
                 size="icon"
                 aria-label="Excluir"
-                onClick={() => excluir(d.id)}
+                onClick={() => setConfirmando(d)}
               >
                 <Trash2 size={16} className="text-expense" />
               </Button>
@@ -280,6 +286,23 @@ function WishlistPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ConfirmarExclusao
+        aberto={confirmando !== null}
+        aoFechar={() => setConfirmando(null)}
+        titulo="Remover desejo?"
+        confirmando={excluirMutacao.isPending}
+        aoConfirmar={confirmarExclusao}
+      >
+        {confirmando && (
+          <>
+            <p>
+              <strong>{confirmando.desejo}</strong> — {formatBRL(confirmando.valor)}.
+            </p>
+            <p>Esta ação não pode ser desfeita.</p>
+          </>
+        )}
+      </ConfirmarExclusao>
     </AppShell>
   );
 }
