@@ -167,41 +167,57 @@ function WishlistPage() {
         {ordenados.map((d) => (
           <div
             key={d.id}
-            className={`flex items-center gap-3 px-5 py-3.5 text-sm ${d.comprado ? "opacity-50" : ""}`}
+            className={`flex flex-col gap-2 px-4 py-3.5 text-sm sm:flex-row sm:items-center sm:gap-3 sm:px-5 ${d.comprado ? "opacity-50" : ""}`}
           >
-            <Checkbox
-              checked={d.somar}
-              onCheckedChange={(v) => alternarSomar(d, v === true)}
-              aria-label="Somar no total"
-              title="Somar no total"
-            />
-            <span className={`min-w-0 flex-1 truncate ${d.comprado ? "line-through" : ""}`}>
-              {d.desejo}
-            </span>
-            <span className={`rounded-full px-2.5 py-1 text-xs ${TONE_IMPORTANCIA[d.importancia]}`}>
-              {ROTULO_IMPORTANCIA[d.importancia]}
-            </span>
-            <span className="w-28 text-right tabular-nums">{formatBRL(d.valor)}</span>
-            <div className="flex shrink-0 gap-1">
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={d.comprado ? "Marcar como não comprado" : "Marcar como comprado"}
-                onClick={() => alternarComprado(d)}
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <Checkbox
+                checked={d.somar}
+                onCheckedChange={(v) => alternarSomar(d, v === true)}
+                aria-label="Somar no total"
+                title="Somar no total"
+              />
+              <span
+                className={`min-w-0 flex-1 break-words sm:truncate ${d.comprado ? "line-through" : ""}`}
               >
-                <Check size={16} className={d.comprado ? "text-income" : ""} />
-              </Button>
-              <Button variant="ghost" size="icon" aria-label="Editar" onClick={() => openEdit(d)}>
-                <Pencil size={16} />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Excluir"
-                onClick={() => setConfirmando(d)}
+                {d.desejo}
+              </span>
+              <span
+                className={`shrink-0 rounded-full px-2.5 py-1 text-xs ${TONE_IMPORTANCIA[d.importancia]}`}
               >
-                <Trash2 size={16} className="text-expense" />
-              </Button>
+                {ROTULO_IMPORTANCIA[d.importancia]}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-3 pl-7 sm:justify-end sm:pl-0">
+              <span className="tabular-nums sm:w-28 sm:text-right">{formatBRL(d.valor)}</span>
+              <div className="flex shrink-0 gap-1">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-10 sm:size-9"
+                  aria-label={d.comprado ? "Marcar como não comprado" : "Marcar como comprado"}
+                  onClick={() => alternarComprado(d)}
+                >
+                  <Check size={16} className={d.comprado ? "text-income" : ""} />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-10 sm:size-9"
+                  aria-label="Editar"
+                  onClick={() => openEdit(d)}
+                >
+                  <Pencil size={16} />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-10 sm:size-9"
+                  aria-label="Excluir"
+                  onClick={() => setConfirmando(d)}
+                >
+                  <Trash2 size={16} className="text-expense" />
+                </Button>
+              </div>
             </div>
           </div>
         ))}
