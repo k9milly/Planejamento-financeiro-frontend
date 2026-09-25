@@ -118,6 +118,23 @@ export interface Desejo {
 }
 
 export const MONTHS = [
+  "Janeiro",
+  "Fevereiro",
+  "Março",
+  "Abril",
+  "Maio",
+  "Junho",
+  "Julho",
+  "Agosto",
+  "Setembro",
+  "Outubro",
+  "Novembro",
+  "Dezembro",
+];
+
+// Só para o eixo X do gráfico do Dashboard: 12 rótulos por extenso se
+// sobrepõem no celular.
+export const MONTHS_ABREVIADOS = [
   "Jan",
   "Fev",
   "Mar",
