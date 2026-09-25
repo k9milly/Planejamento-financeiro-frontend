@@ -677,7 +677,7 @@ function paraAlerta(out: AlertaOut): Alerta {
 // schema gerado (ver especificacao-tecnica-funcional.md, seção 13).
 // --------------------------------------------------------------------------- //
 
-export type FormatoImportacao = "csv" | "xlsx" | "ofx";
+export type FormatoImportacao = "csv" | "xlsx" | "ofx" | "pdf";
 
 interface TransacaoPreviaOut {
   fitid: string;
