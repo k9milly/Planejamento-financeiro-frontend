@@ -25,7 +25,7 @@ import { useContas } from "@/hooks/useContas";
 import { useLancamentos } from "@/hooks/useLancamentos";
 import { useResumo } from "@/hooks/useResumo";
 import type { GastoCategoria } from "@/lib/api-client";
-import { MONTHS, formatBRL, formatDate, type Conta } from "@/lib/finance-data";
+import { MONTHS, MONTHS_ABREVIADOS, formatBRL, formatDate, type Conta } from "@/lib/finance-data";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/")({
@@ -95,7 +95,7 @@ function Dashboard() {
   const monthly = (resumo?.meses ?? [])
     .map((m) => ({
       mesNumero: m.mes,
-      mes: MONTHS[m.mes - 1] ?? String(m.mes),
+      mes: MONTHS_ABREVIADOS[m.mes - 1] ?? String(m.mes),
       Entradas: m.entradas,
       Saídas: m.saidas,
       Saldo: m.saldo,
