@@ -21,7 +21,7 @@ export const Route = createFileRoute("/importacao")({
       {
         name: "description",
         content:
-          "Importe um extrato bancário em CSV, XLSX ou OFX, com conferência antes de gravar.",
+          "Importe um extrato bancário em CSV, XLSX, OFX ou PDF, com conferência antes de gravar.",
       },
       { property: "og:title", content: "Importar Extrato | Planejamento Financeiro" },
       {
@@ -40,6 +40,7 @@ const FORMATOS: { valor: FormatoImportacao; rotulo: string }[] = [
   { valor: "csv", rotulo: "CSV" },
   { valor: "xlsx", rotulo: "XLSX" },
   { valor: "ofx", rotulo: "OFX" },
+  { valor: "pdf", rotulo: "PDF" },
 ];
 
 /** Estado de uma linha da prévia dentro da tela de conferência — os campos
@@ -77,6 +78,11 @@ function ImportacaoPage() {
   const [contaId, setContaId] = useState("");
   const [mostrarDuplicadas, setMostrarDuplicadas] = useState(false);
   const [linhas, setLinhas] = useState<LinhaConferencia[] | null>(null);
+  // Só importa de verdade pro PDF (ver aviso na tela de conferência): num
+  // texto extraído de PDF, a maior parte nunca foi transação, então uma
+  // linha não reconhecida é ignorada em silêncio — este número é como a
+  // usuária percebe que o extrato tinha 40 lançamentos e vieram 12.
+  const [totalLidas, setTotalLidas] = useState<number | null>(null);
 
   function enviar() {
     if (!arquivo) {
@@ -89,7 +95,10 @@ function ImportacaoPage() {
     }
     previa
       .mutateAsync({ ano: year, arquivo, formato })
-      .then((resultado) => setLinhas(resultado.transacoes.map(paraLinha)))
+      .then((resultado) => {
+        setLinhas(resultado.transacoes.map(paraLinha));
+        setTotalLidas(resultado.totalLidas);
+      })
       .catch((e) =>
         toast.error(e instanceof Error ? e.message : "Não foi possível ler o arquivo."),
       );
@@ -97,6 +106,7 @@ function ImportacaoPage() {
 
   function novaImportacao() {
     setLinhas(null);
+    setTotalLidas(null);
     setArquivo(null);
     previa.reset();
     confirmar.reset();
@@ -151,7 +161,10 @@ function ImportacaoPage() {
   }
 
   return (
-    <AppShell title="Importar Extrato" subtitle="CSV, XLSX ou OFX, com conferência antes de gravar">
+    <AppShell
+      title="Importar Extrato"
+      subtitle="CSV, XLSX, OFX ou PDF, com conferência antes de gravar"
+    >
       {!linhas && (
         <div className="panel max-w-xl p-5">
           <div className="grid gap-4">
@@ -173,13 +186,19 @@ function ImportacaoPage() {
                 O formato não é adivinhado pela extensão do arquivo — escolha o que corresponde ao
                 que você vai enviar.
               </p>
+              {formato === "pdf" && (
+                <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+                  <AlertTriangle size={13} className="mt-0.5 shrink-0 text-accent" />
+                  PDF funciona para Nubank e Mercado Pago. Para outros bancos, use OFX, CSV ou XLSX.
+                </p>
+              )}
             </div>
             <div className="grid gap-2">
               <Label htmlFor="arquivo">Arquivo</Label>
               <Input
                 id="arquivo"
                 type="file"
-                accept=".csv,.xlsx,.ofx,.ofc"
+                accept=".csv,.xlsx,.ofx,.ofc,.pdf"
                 onChange={(e) => setArquivo(e.target.files?.[0] ?? null)}
               />
             </div>
@@ -211,6 +230,26 @@ function ImportacaoPage() {
 
       {linhas && (
         <>
+          {formato === "pdf" && (
+            <div className="panel mb-4 space-y-1.5 border-l-4 border-accent p-4 text-sm">
+              <p className="flex items-start gap-2">
+                <AlertTriangle size={16} className="mt-0.5 shrink-0 text-accent" />
+                <span>
+                  O PDF trouxe <strong>{totalLidas ?? "—"}</strong> linha
+                  {totalLidas === 1 ? "" : "s"} reconhecida{totalLidas === 1 ? "" : "s"} como
+                  lançamento. Num PDF, texto que não é transação é ignorado em silêncio — se esse
+                  número for menor do que o esperado para o período, o extrato pode ter ficado
+                  incompleto.
+                </span>
+              </p>
+              <p className="pl-6 text-xs text-muted-foreground">
+                Reimportar o mesmo período em outro formato não é detectado automaticamente entre os
+                dois — os identificadores vêm de origens diferentes. As linhas que já existirem caem
+                em "pode ser repetida", desmarcadas por padrão; confira antes de marcá-las.
+              </p>
+            </div>
+          )}
+
           <div className="panel mb-4 flex flex-wrap items-center justify-between gap-3 p-4">
             <p className="text-sm text-muted-foreground">
               {visiveis.length} transaç{visiveis.length === 1 ? "ão" : "ões"} na lista •{" "}
