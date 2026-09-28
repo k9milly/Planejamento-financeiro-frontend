@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Layers, Minus, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/finance/AppShell";
 import { ConfirmarExclusao } from "@/components/finance/ConfirmarExclusao";
@@ -8,12 +8,14 @@ import { usePeriod } from "@/components/finance/period-context";
 import { useCaixinhas } from "@/hooks/useCaixinhas";
 import { useCategorias } from "@/hooks/useCategorias";
 import { useContas } from "@/hooks/useContas";
+import { useCriarCompraParcelada, useExcluirCompraParcelada } from "@/hooks/useComprasParceladas";
 import {
   useAtualizarLancamento,
   useCriarLancamento,
   useExcluirLancamento,
   useLancamentos,
 } from "@/hooks/useLancamentos";
+import type { CompraParceladaCriarDados, ModoJuros } from "@/lib/api-client";
 import {
   formatBRL,
   formatDate,
@@ -36,6 +38,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 
 const TIPOS: TipoLancamento[] = [
   "entrada",
@@ -93,6 +96,15 @@ type FormState = {
   contaDestinoId: string;
   destino: DestinoRendimento;
   caixinhaId: string;
+  // Parcelamento no crédito (ADR-14) — só existe ao criar um lançamento novo,
+  // nunca ao editar um já existente (uma parcela é editada como um
+  // lançamento comum, ver nota em `save()`).
+  parcelar: boolean;
+  numeroParcelas: number;
+  temJuros: boolean;
+  modoJuros: ModoJuros;
+  valorParcela: string;
+  taxaJurosPct: string;
 };
 
 function emptyForm(contaId: string, categoriaId: string): FormState {
@@ -107,6 +119,12 @@ function emptyForm(contaId: string, categoriaId: string): FormState {
     contaDestinoId: "",
     destino: "conta",
     caixinhaId: "",
+    parcelar: false,
+    numeroParcelas: 2,
+    temJuros: false,
+    modoJuros: "valor",
+    valorParcela: "",
+    taxaJurosPct: "",
   };
 }
 
@@ -131,6 +149,8 @@ function LancamentosPage() {
   const criar = useCriarLancamento(year);
   const atualizar = useAtualizarLancamento(year);
   const excluirMutacao = useExcluirLancamento(year);
+  const criarParcelada = useCriarCompraParcelada(year);
+  const excluirCompra = useExcluirCompraParcelada(year);
 
   const categoriaPorId = (id: string | undefined) => categorias.find((c) => c.id === id);
   const contaPorId = (id: string | undefined) => accounts.find((a) => a.id === id);
@@ -138,6 +158,7 @@ function LancamentosPage() {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Lancamento | null>(null);
   const [confirmando, setConfirmando] = useState<Lancamento | null>(null);
+  const [confirmandoCompra, setConfirmandoCompra] = useState<Lancamento | null>(null);
   const [form, setForm] = useState<FormState>(() =>
     emptyForm(accounts[0]?.id ?? "", categorias[0]?.id ?? ""),
   );
@@ -157,6 +178,22 @@ function LancamentosPage() {
   const { data: caixinhasDaConta = [], isLoading: carregandoCaixinhas } = useCaixinhas(
     form.contaId,
   );
+
+  // Parcelamento (ADR-14) só existe na criação, e só quando a saída é no
+  // crédito — mesma condição que já filtra as contas para cartão.
+  const podeParcelar = !editing && ehSaida && form.formaPagamento === "credito";
+  const usarValorParcela =
+    podeParcelar && form.parcelar && form.temJuros && form.modoJuros === "valor";
+
+  // Se a condição deixar de valer (trocou tipo/forma, ou entrou em modo de
+  // edição) com o alternador ligado, desliga sozinho — mesmo padrão das
+  // outras realinhagens desta tela.
+  useEffect(() => {
+    if (!podeParcelar && form.parcelar) {
+      setForm((f) => ({ ...f, parcelar: false }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [podeParcelar]);
 
   // Cartão só entra quando a saída é no crédito — nas demais combinações a
   // conta tem que ser corrente (mesma regra do domínio real, ver ADR-0002
@@ -239,11 +276,23 @@ function LancamentosPage() {
       contaDestinoId: tx.contaDestinoId ?? "",
       destino: tx.destino ?? "conta",
       caixinhaId: tx.caixinhaId ?? "",
+      // Parcelamento não existe na edição (ver `podeParcelar`) — uma parcela
+      // já gravada é editada como um lançamento comum.
+      parcelar: false,
+      numeroParcelas: 2,
+      temJuros: false,
+      modoJuros: "valor",
+      valorParcela: "",
+      taxaJurosPct: "",
     });
     setOpen(true);
   }
 
   function save() {
+    if (form.parcelar) {
+      salvarParcelada();
+      return;
+    }
     const valor = Number(form.valor.replace(",", "."));
     if (!form.descricao.trim() || !valor || !form.contaId) {
       toast.error("Informe descrição, valor e conta válidos.");
@@ -286,6 +335,73 @@ function LancamentosPage() {
       // exatamente `error.message` aqui, já que `ErroApi` usa isso como
       // mensagem (ver `lib/api-client.ts`).
       .catch((e) => toast.error(e instanceof Error ? e.message : "A operação falhou."));
+  }
+
+  function salvarParcelada() {
+    if (!form.descricao.trim() || !form.contaId) {
+      toast.error("Informe descrição e conta válidas.");
+      return;
+    }
+    if (form.numeroParcelas < 2 || form.numeroParcelas > 24) {
+      toast.error("O número de parcelas precisa estar entre 2 e 24.");
+      return;
+    }
+
+    const base = {
+      descricao: form.descricao.trim(),
+      contaId: form.contaId,
+      ...(form.categoriaId ? { categoriaId: form.categoriaId } : {}),
+      dataPrimeiraParcela: form.data,
+      numeroParcelas: form.numeroParcelas,
+    };
+
+    let dados: CompraParceladaCriarDados;
+    if (!form.temJuros) {
+      const valorTotal = Number(form.valor.replace(",", "."));
+      if (!valorTotal || valorTotal <= 0) {
+        toast.error("Informe o valor total da compra.");
+        return;
+      }
+      dados = { ...base, temJuros: false, valorTotal };
+    } else if (form.modoJuros === "valor") {
+      const valorParcela = Number(form.valorParcela.replace(",", "."));
+      if (!valorParcela || valorParcela <= 0) {
+        toast.error("Informe o valor de cada parcela.");
+        return;
+      }
+      dados = { ...base, temJuros: true, modoJuros: "valor", valorParcela };
+    } else {
+      const valorTotal = Number(form.valor.replace(",", "."));
+      const taxaJurosPct = Number(form.taxaJurosPct.replace(",", "."));
+      if (!valorTotal || valorTotal <= 0) {
+        toast.error("Informe o valor total à vista.");
+        return;
+      }
+      if (!taxaJurosPct || taxaJurosPct <= 0) {
+        toast.error("Informe a taxa de juros ao mês.");
+        return;
+      }
+      dados = { ...base, temJuros: true, modoJuros: "percentual", valorTotal, taxaJurosPct };
+    }
+
+    criarParcelada
+      .mutateAsync(dados)
+      .then(() => {
+        toast.success(`Compra parcelada em ${form.numeroParcelas}x criada.`);
+        setOpen(false);
+      })
+      .catch((e) => toast.error(e instanceof Error ? e.message : "A operação falhou."));
+  }
+
+  function confirmarExclusaoCompra() {
+    if (!confirmandoCompra?.compraParceladaId) return;
+    excluirCompra
+      .mutateAsync(confirmandoCompra.compraParceladaId)
+      .then(() => {
+        toast.success("Compra parcelada excluída.");
+        setConfirmandoCompra(null);
+      })
+      .catch((e) => toast.error(e instanceof Error ? e.message : "Não foi possível excluir."));
   }
 
   function confirmarExclusao() {
@@ -434,6 +550,17 @@ function LancamentosPage() {
                     >
                       <Trash2 size={16} className="text-expense" />
                     </Button>
+                    {t.compraParceladaId && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label="Excluir compra inteira"
+                        title="Excluir compra inteira (todas as parcelas)"
+                        onClick={() => setConfirmandoCompra(t)}
+                      >
+                        <Layers size={16} className="text-expense" />
+                      </Button>
+                    )}
                   </div>
                 </td>
               </tr>
@@ -477,14 +604,32 @@ function LancamentosPage() {
               />
             </div>
             <div className="grid gap-2">
-              <Label htmlFor="amount">Valor (R$)</Label>
-              <Input
-                id="amount"
-                inputMode="decimal"
-                placeholder="0,00"
-                value={form.valor}
-                onChange={(e) => setForm({ ...form, valor: e.target.value })}
-              />
+              <Label htmlFor={usarValorParcela ? "valor-parcela" : "amount"}>
+                {usarValorParcela
+                  ? "Valor de cada parcela (R$)"
+                  : form.parcelar && form.temJuros && form.modoJuros === "percentual"
+                    ? "Valor total à vista (R$)"
+                    : form.parcelar
+                      ? "Valor total da compra (R$)"
+                      : "Valor (R$)"}
+              </Label>
+              {usarValorParcela ? (
+                <Input
+                  id="valor-parcela"
+                  inputMode="decimal"
+                  placeholder="0,00"
+                  value={form.valorParcela}
+                  onChange={(e) => setForm({ ...form, valorParcela: e.target.value })}
+                />
+              ) : (
+                <Input
+                  id="amount"
+                  inputMode="decimal"
+                  placeholder="0,00"
+                  value={form.valor}
+                  onChange={(e) => setForm({ ...form, valor: e.target.value })}
+                />
+              )}
             </div>
             <div className="grid gap-2 sm:col-span-2">
               <Label htmlFor="description">Descrição</Label>
@@ -529,6 +674,103 @@ function LancamentosPage() {
                     </option>
                   ))}
                 </select>
+              </div>
+            )}
+
+            {podeParcelar && (
+              <div className="grid gap-4 rounded-lg border border-border p-3 sm:col-span-2">
+                <label className="flex items-center justify-between text-sm">
+                  Parcelar
+                  <Switch
+                    checked={form.parcelar}
+                    onCheckedChange={(v) => setForm({ ...form, parcelar: v })}
+                  />
+                </label>
+
+                {form.parcelar && (
+                  <>
+                    <div className="grid gap-2">
+                      <Label>Número de parcelas</Label>
+                      <div className="flex items-center gap-3">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          aria-label="Diminuir número de parcelas"
+                          onClick={() =>
+                            setForm((f) => ({
+                              ...f,
+                              numeroParcelas: Math.max(2, f.numeroParcelas - 1),
+                            }))
+                          }
+                        >
+                          <Minus size={16} />
+                        </Button>
+                        <span className="w-10 text-center tabular-nums">
+                          {form.numeroParcelas}x
+                        </span>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          aria-label="Aumentar número de parcelas"
+                          onClick={() =>
+                            setForm((f) => ({
+                              ...f,
+                              numeroParcelas: Math.min(24, f.numeroParcelas + 1),
+                            }))
+                          }
+                        >
+                          <Plus size={16} />
+                        </Button>
+                      </div>
+                    </div>
+
+                    <label className="flex items-center justify-between text-sm">
+                      Tem juros?
+                      <Switch
+                        checked={form.temJuros}
+                        onCheckedChange={(v) => setForm({ ...form, temJuros: v })}
+                      />
+                    </label>
+
+                    {form.temJuros && (
+                      <div className="grid gap-2">
+                        <Label>Como você quer informar</Label>
+                        <div className="flex gap-2">
+                          <Button
+                            type="button"
+                            variant={form.modoJuros === "valor" ? "default" : "outline"}
+                            size="sm"
+                            onClick={() => setForm({ ...form, modoJuros: "valor" })}
+                          >
+                            Valor de cada parcela
+                          </Button>
+                          <Button
+                            type="button"
+                            variant={form.modoJuros === "percentual" ? "default" : "outline"}
+                            size="sm"
+                            onClick={() => setForm({ ...form, modoJuros: "percentual" })}
+                          >
+                            Taxa de juros
+                          </Button>
+                        </div>
+                        {form.modoJuros === "percentual" && (
+                          <div className="mt-2 grid gap-2">
+                            <Label htmlFor="taxa-juros">Juros ao mês (%)</Label>
+                            <Input
+                              id="taxa-juros"
+                              inputMode="decimal"
+                              placeholder="0,00"
+                              value={form.taxaJurosPct}
+                              onChange={(e) => setForm({ ...form, taxaJurosPct: e.target.value })}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
             )}
 
@@ -627,7 +869,10 @@ function LancamentosPage() {
             <Button variant="ghost" onClick={() => setOpen(false)}>
               Cancelar
             </Button>
-            <Button onClick={save} disabled={criar.isPending || atualizar.isPending}>
+            <Button
+              onClick={save}
+              disabled={criar.isPending || atualizar.isPending || criarParcelada.isPending}
+            >
               Salvar
             </Button>
           </DialogFooter>
@@ -648,6 +893,27 @@ function LancamentosPage() {
               {formatDate(confirmando.data)}.
             </p>
             <p>Esta ação não pode ser desfeita.</p>
+          </>
+        )}
+      </ConfirmarExclusao>
+
+      <ConfirmarExclusao
+        aberto={confirmandoCompra !== null}
+        aoFechar={() => setConfirmandoCompra(null)}
+        titulo="Excluir compra parcelada inteira?"
+        confirmando={excluirCompra.isPending}
+        aoConfirmar={confirmarExclusaoCompra}
+      >
+        {confirmandoCompra && (
+          <>
+            <p>
+              <strong>{confirmandoCompra.descricao}</strong>
+            </p>
+            <p>
+              Isso remove todas as parcelas desta compra, não só esta — use quando a compra inteira
+              foi desfeita ou quitada antecipadamente. Esta ação não pode ser desfeita. Para
+              corrigir só uma parcela, use a exclusão individual.
+            </p>
           </>
         )}
       </ConfirmarExclusao>

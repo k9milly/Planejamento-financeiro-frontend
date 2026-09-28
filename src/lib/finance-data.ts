@@ -81,6 +81,14 @@ export interface Lancamento {
   caixinhaId?: string;
   /** Só quando tipo === "transferencia_caixinha" — a caixinha de destino. */
   caixinhaDestinoId?: string;
+  /**
+   * Preenchidos só quando este lançamento é parcela de uma compra (ADR-14).
+   * `numeroParcela` é só o número desta parcela — o total (N) não vem
+   * embutido aqui, só na resposta de criar a compra; a descrição já traz
+   * "(n/N)" no texto, montado pelo backend.
+   */
+  compraParceladaId?: string;
+  numeroParcela?: number;
 }
 
 export interface Caixinha {
