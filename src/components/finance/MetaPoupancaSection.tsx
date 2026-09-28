@@ -2,12 +2,14 @@ import { useState } from "react";
 import { Plus, Target, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ConfirmarExclusao } from "@/components/finance/ConfirmarExclusao";
+import { usePeriod } from "@/components/finance/period-context";
 import {
   useCriarMetaPoupanca,
   useExcluirMetaPoupanca,
   useMetasAtivas,
 } from "@/hooks/useMetasPoupanca";
-import type { TipoMetaPoupanca } from "@/lib/api-client";
+import { useWishlist } from "@/hooks/useWishlist";
+import type { MetaAtivaMensal, MetaAtivaPrazo, TipoMetaPoupanca } from "@/lib/api-client";
 import { formatBRL } from "@/lib/finance-data";
 import { Button } from "@/components/ui/button";
 import {
@@ -34,20 +36,72 @@ function Bar({ percent }: { percent: number }) {
   );
 }
 
-type FormState = { tipo: TipoMetaPoupanca; valorAlvo: string; dataAlvo: string };
+type FormState = {
+  tipo: TipoMetaPoupanca;
+  nome: string;
+  valorAlvo: string;
+  dataAlvo: string;
+  wishlistItemId: string;
+};
 
 function emptyForm(): FormState {
-  return { tipo: "mensal", valorAlvo: "", dataAlvo: "" };
+  return { tipo: "mensal", nome: "", valorAlvo: "", dataAlvo: "", wishlistItemId: "" };
+}
+
+type BlocoMetaProps =
+  | { tipo: "mensal"; meta: MetaAtivaMensal; onDesativar: () => void }
+  | { tipo: "prazo"; meta: MetaAtivaPrazo; onDesativar: () => void };
+
+/** Uma meta ativa, com seu progresso — várias podem coexistir por tipo desde
+ * o ADR-13, então isto se repete N vezes em vez de aparecer uma vez por tipo. */
+function BlocoMeta(props: BlocoMetaProps) {
+  const rotuloPadrao = props.tipo === "mensal" ? "Meta mensal" : "Meta com prazo";
+  const titulo = props.meta.nome ?? rotuloPadrao;
+
+  return (
+    <div>
+      <div className="mb-2 flex items-center justify-between text-sm">
+        <span>{titulo}</span>
+        <div className="flex items-center gap-2">
+          <span className="tabular-nums text-muted-foreground">
+            {props.tipo === "mensal"
+              ? `${formatBRL(props.meta.guardadoNoMes)} / ${formatBRL(props.meta.valorAlvo)}`
+              : `${formatBRL(props.meta.guardadoAcumulado)} / ${formatBRL(props.meta.valorAlvo)}`}
+          </span>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`Desativar ${titulo}`}
+            onClick={props.onDesativar}
+          >
+            <Trash2 size={14} className="text-expense" />
+          </Button>
+        </div>
+      </div>
+      <Bar percent={props.meta.percentual} />
+      <p className="mt-1 text-xs text-muted-foreground">
+        {props.tipo === "mensal"
+          ? `${props.meta.percentual.toFixed(0)}% guardado este mês`
+          : `${props.meta.percentual.toFixed(0)}% concluído • ${
+              props.meta.diasRestantes >= 0
+                ? `faltam ${props.meta.diasRestantes} dias`
+                : `${Math.abs(props.meta.diasRestantes)} dias em atraso`
+            }`}
+      </p>
+    </div>
+  );
 }
 
 /**
- * Metas de poupança (ADR-06) — as duas formas (mensal e com prazo) podem
- * estar ativas ao mesmo tempo; o progresso vem pronto do backend, nunca
- * resomado aqui. Mora em Configurações → Perfil e em `/metas` (mesma
+ * Metas de poupança (ADR-06, listas desde o ADR-13) — várias metas do mesmo
+ * tipo podem estar ativas ao mesmo tempo; o progresso vem pronto do backend,
+ * nunca resomado aqui. Mora em Configurações → Perfil e em `/metas` (mesma
  * entidade, mesmo componente — não duplicar a lógica em dois lugares).
  */
 export function MetaPoupancaSection() {
+  const { year } = usePeriod();
   const { data, isLoading, isError, error, refetch } = useMetasAtivas();
+  const { data: itensWishlist = [] } = useWishlist(year);
   const criar = useCriarMetaPoupanca();
   const excluir = useExcluirMetaPoupanca();
 
@@ -55,11 +109,12 @@ export function MetaPoupancaSection() {
   const [form, setForm] = useState<FormState>(emptyForm());
   const [confirmando, setConfirmando] = useState<{ id: string; rotulo: string } | null>(null);
 
+  // Mesmo padrão de "itens ativos" usado em outros seletores do projeto —
+  // um desejo já comprado não é mais algo pra juntar dinheiro.
+  const itensDisponiveis = itensWishlist.filter((i) => !i.comprado);
+
   function openNew() {
-    // Sugere o tipo que ainda não tem meta ativa — criar do mesmo tipo que
-    // já existe é uma operação válida (substitui a anterior), só não é o
-    // caso mais comum de abrir o formulário.
-    setForm({ ...emptyForm(), tipo: data?.mensal ? "prazo" : "mensal" });
+    setForm(emptyForm());
     setOpen(true);
   }
 
@@ -78,6 +133,8 @@ export function MetaPoupancaSection() {
         tipo: form.tipo,
         valorAlvo,
         ...(form.tipo === "prazo" ? { dataAlvo: form.dataAlvo } : {}),
+        ...(form.nome.trim() ? { nome: form.nome.trim() } : {}),
+        ...(form.wishlistItemId ? { wishlistItemId: form.wishlistItemId } : {}),
       })
       .then(() => {
         toast.success("Meta criada.");
@@ -97,7 +154,7 @@ export function MetaPoupancaSection() {
       .catch((e) => toast.error(e instanceof Error ? e.message : "Não foi possível desativar."));
   }
 
-  const semNenhuma = !isLoading && !isError && !data?.mensal && !data?.prazo;
+  const semNenhuma = !isLoading && !isError && !data?.mensais.length && !data?.prazos.length;
 
   return (
     <section className="panel p-5">
@@ -112,58 +169,30 @@ export function MetaPoupancaSection() {
       </header>
 
       <div className="space-y-5">
-        {data?.mensal && (
-          <div>
-            <div className="mb-2 flex items-center justify-between text-sm">
-              <span>Meta mensal</span>
-              <div className="flex items-center gap-2">
-                <span className="tabular-nums text-muted-foreground">
-                  {formatBRL(data.mensal.guardadoNoMes)} / {formatBRL(data.mensal.valorAlvo)}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Desativar meta mensal"
-                  onClick={() => setConfirmando({ id: data.mensal!.id, rotulo: "meta mensal" })}
-                >
-                  <Trash2 size={14} className="text-expense" />
-                </Button>
-              </div>
-            </div>
-            <Bar percent={data.mensal.percentual} />
-            <p className="mt-1 text-xs text-muted-foreground">
-              {data.mensal.percentual.toFixed(0)}% guardado este mês
-            </p>
-          </div>
-        )}
+        {data?.mensais.map((meta) => (
+          <BlocoMeta
+            key={meta.id}
+            tipo="mensal"
+            meta={meta}
+            onDesativar={() =>
+              setConfirmando({ id: meta.id, rotulo: meta.nome ? `"${meta.nome}"` : "meta mensal" })
+            }
+          />
+        ))}
 
-        {data?.prazo && (
-          <div>
-            <div className="mb-2 flex items-center justify-between text-sm">
-              <span>Meta com prazo</span>
-              <div className="flex items-center gap-2">
-                <span className="tabular-nums text-muted-foreground">
-                  {formatBRL(data.prazo.guardadoAcumulado)} / {formatBRL(data.prazo.valorAlvo)}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Desativar meta com prazo"
-                  onClick={() => setConfirmando({ id: data.prazo!.id, rotulo: "meta com prazo" })}
-                >
-                  <Trash2 size={14} className="text-expense" />
-                </Button>
-              </div>
-            </div>
-            <Bar percent={data.prazo.percentual} />
-            <p className="mt-1 text-xs text-muted-foreground">
-              {data.prazo.percentual.toFixed(0)}% concluído •{" "}
-              {data.prazo.diasRestantes >= 0
-                ? `faltam ${data.prazo.diasRestantes} dias`
-                : `${Math.abs(data.prazo.diasRestantes)} dias em atraso`}
-            </p>
-          </div>
-        )}
+        {data?.prazos.map((meta) => (
+          <BlocoMeta
+            key={meta.id}
+            tipo="prazo"
+            meta={meta}
+            onDesativar={() =>
+              setConfirmando({
+                id: meta.id,
+                rotulo: meta.nome ? `"${meta.nome}"` : "meta com prazo",
+              })
+            }
+          />
+        ))}
 
         {isLoading && <p className="text-sm text-muted-foreground">Carregando…</p>}
         {isError && (
@@ -204,6 +233,15 @@ export function MetaPoupancaSection() {
               </select>
             </div>
             <div className="grid gap-2">
+              <Label htmlFor="meta-nome">Nome (opcional)</Label>
+              <Input
+                id="meta-nome"
+                value={form.nome}
+                onChange={(e) => setForm({ ...form, nome: e.target.value })}
+                placeholder="Ex.: Viagem de fim de ano"
+              />
+            </div>
+            <div className="grid gap-2">
               <Label htmlFor="meta-valor">Valor-alvo (R$)</Label>
               <Input
                 id="meta-valor"
@@ -223,13 +261,22 @@ export function MetaPoupancaSection() {
                 />
               </div>
             )}
-            {((form.tipo === "mensal" && data?.mensal) ||
-              (form.tipo === "prazo" && data?.prazo)) && (
-              <p className="text-xs text-muted-foreground">
-                Já existe uma meta {form.tipo === "mensal" ? "mensal" : "com prazo"} ativa — criar
-                esta substitui a anterior (o histórico continua guardado).
-              </p>
-            )}
+            <div className="grid gap-2">
+              <Label htmlFor="meta-wishlist">Vincular a um item da wishlist (opcional)</Label>
+              <select
+                id="meta-wishlist"
+                className={selectCls}
+                value={form.wishlistItemId}
+                onChange={(e) => setForm({ ...form, wishlistItemId: e.target.value })}
+              >
+                <option value="">Nenhum</option>
+                {itensDisponiveis.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.desejo}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setOpen(false)}>
@@ -252,8 +299,8 @@ export function MetaPoupancaSection() {
       >
         {confirmando && (
           <p>
-            A {confirmando.rotulo} nunca é apagada de verdade — ela vira histórico, do mesmo jeito
-            que acontece ao ser substituída por uma nova.
+            A meta {confirmando.rotulo} nunca é apagada de verdade — ela vira histórico, do mesmo
+            jeito que acontece ao ser substituída por uma nova.
           </p>
         )}
       </ConfirmarExclusao>

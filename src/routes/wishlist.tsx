@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { AppShell } from "@/components/finance/AppShell";
 import { ConfirmarExclusao } from "@/components/finance/ConfirmarExclusao";
 import { usePeriod } from "@/components/finance/period-context";
+import { useMetasAtivas } from "@/hooks/useMetasPoupanca";
 import { useResumo } from "@/hooks/useResumo";
 import {
   useAtualizarDesejo,
@@ -69,6 +70,7 @@ function WishlistPage() {
   const { data: items = [], isLoading } = useWishlist(year);
   const { data: total } = useWishlistTotal(year);
   const { data: resumo } = useResumo(year);
+  const { data: metas } = useMetasAtivas();
 
   const criar = useCriarDesejo(year);
   const atualizar = useAtualizarDesejo(year);
@@ -81,8 +83,28 @@ function WishlistPage() {
 
   // "Total guardado" não tem endpoint próprio — é a soma do `guardado` de
   // cada conta corrente, que o resumo (usado no Dashboard) já traz pronta.
+  // É a reserva geral da conta, e continua existindo do jeito que está —
+  // "guardadoVinculado" abaixo é uma coisa diferente (ADR-13).
   const totalGuardado = (resumo?.porConta ?? []).reduce((a, c) => a + c.guardado, 0);
   const totalMarcado = total?.totalMarcado ?? 0;
+
+  function metasDoItem(itemId: string) {
+    return [
+      ...(metas?.mensais ?? []).map((m) => ({ ...m, tipo: "mensal" as const })),
+      ...(metas?.prazos ?? []).map((m) => ({ ...m, tipo: "prazo" as const })),
+    ].filter((m) => m.wishlistItemId === itemId);
+  }
+
+  // Só metas com prazo entram na soma (ADR-13): uma meta mensal mede fluxo
+  // do mês, não estoque acumulado para o desejo — somar as duas daria um
+  // número sem significado. Some só o que ainda vale a pena mostrar: o
+  // desejo precisa existir e não estar comprado.
+  const guardadoVinculado = (metas?.prazos ?? [])
+    .filter(
+      (m) =>
+        m.wishlistItemId != null && items.some((i) => i.id === m.wishlistItemId && !i.comprado),
+    )
+    .reduce((a, m) => a + m.guardadoAcumulado, 0);
 
   function openNew() {
     setEditing(null);
@@ -219,6 +241,20 @@ function WishlistPage() {
                 </Button>
               </div>
             </div>
+            {metasDoItem(d.id).length > 0 && (
+              <div className="flex flex-wrap gap-2 pl-7">
+                {metasDoItem(d.id).map((m) => (
+                  <span
+                    key={m.id}
+                    className="rounded-full bg-surface-2 px-2.5 py-1 text-xs text-muted-foreground"
+                  >
+                    {m.tipo === "prazo"
+                      ? `${formatBRL(m.guardadoAcumulado)} / ${formatBRL(m.valorAlvo)} · ${m.percentual.toFixed(0)}%`
+                      : `${formatBRL(m.guardadoNoMes)} / ${formatBRL(m.valorAlvo)} este mês`}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         ))}
         {isLoading && <p className="px-5 py-10 text-center text-muted-foreground">Carregando…</p>}
@@ -238,6 +274,12 @@ function WishlistPage() {
           <p className="text-xs text-muted-foreground">Total guardado</p>
           <p className="text-xl font-semibold tabular-nums text-income">
             {formatBRL(totalGuardado)}
+          </p>
+        </div>
+        <div className="text-right">
+          <p className="text-xs text-muted-foreground">Guardado nas metas vinculadas</p>
+          <p className="text-xl font-semibold tabular-nums text-income">
+            {formatBRL(guardadoVinculado)}
           </p>
         </div>
         <p className="w-full text-xs text-muted-foreground">

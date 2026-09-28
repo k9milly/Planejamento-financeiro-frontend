@@ -20,8 +20,13 @@ export function useMetasPoupancaLista() {
 export function useCriarMetaPoupanca() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (dados: { tipo: TipoMetaPoupanca; valorAlvo: number; dataAlvo?: string }) =>
-      api.criarMetaPoupanca(dados),
+    mutationFn: (dados: {
+      tipo: TipoMetaPoupanca;
+      valorAlvo: number;
+      dataAlvo?: string;
+      nome?: string;
+      wishlistItemId?: string;
+    }) => api.criarMetaPoupanca(dados),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["metas-poupanca"] }),
   });
 }

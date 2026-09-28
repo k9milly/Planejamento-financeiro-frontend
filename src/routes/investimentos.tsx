@@ -113,11 +113,15 @@ function ContaCaixinhasGrupo({ conta, year }: { conta: Conta; year: number }) {
 
   function progressoDaMeta(metaId: string | undefined) {
     if (!metaId) return null;
-    if (metasAtivas?.mensal?.id === metaId) {
-      return { percentual: metasAtivas.mensal.percentual, rotulo: "meta mensal" };
+    // Várias metas do mesmo tipo podem estar ativas ao mesmo tempo desde o
+    // ADR-13 — procura em ambas as listas pelo id, não por um par fixo.
+    const mensal = metasAtivas?.mensais.find((m) => m.id === metaId);
+    if (mensal) {
+      return { percentual: mensal.percentual, rotulo: mensal.nome ?? "meta mensal" };
     }
-    if (metasAtivas?.prazo?.id === metaId) {
-      return { percentual: metasAtivas.prazo.percentual, rotulo: "meta com prazo" };
+    const prazo = metasAtivas?.prazos.find((m) => m.id === metaId);
+    if (prazo) {
+      return { percentual: prazo.percentual, rotulo: prazo.nome ?? "meta com prazo" };
     }
     return null;
   }
