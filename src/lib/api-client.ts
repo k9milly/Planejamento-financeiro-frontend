@@ -204,6 +204,12 @@ interface LancamentoOut {
   // em "retirado"/"transferencia_caixinha".
   caixinha_id: number | null;
   caixinha_destino_id: number | null;
+  // Preenchidos só quando o lançamento é parcela de uma compra (ADR-14). A
+  // API não embute o total de parcelas aqui — só o número desta parcela.
+  // `descricao` já vem com "(n/N)" no texto (o backend monta assim na
+  // criação), então a tela mostra isso direto, sem badge calculado à parte.
+  compra_parcelada_id: number | null;
+  numero_parcela: number | null;
   descricao: string;
   fitid: string | null;
 }
@@ -224,6 +230,10 @@ function paraLancamento(out: LancamentoOut): Lancamento {
     ...(out.caixinha_destino_id != null
       ? { caixinhaDestinoId: String(out.caixinha_destino_id) }
       : {}),
+    ...(out.compra_parcelada_id != null
+      ? { compraParceladaId: String(out.compra_parcelada_id) }
+      : {}),
+    ...(out.numero_parcela != null ? { numeroParcela: out.numero_parcela } : {}),
   };
 }
 
@@ -486,6 +496,8 @@ export type TipoMetaPoupanca = "mensal" | "prazo";
 
 interface MetaAtivaMensalOut {
   id: number;
+  nome: string | null;
+  wishlist_item_id: number | null;
   valor_alvo: string;
   guardado_no_mes: string;
   percentual: number;
@@ -493,6 +505,8 @@ interface MetaAtivaMensalOut {
 
 interface MetaAtivaPrazoOut {
   id: number;
+  nome: string | null;
+  wishlist_item_id: number | null;
   valor_alvo: string;
   data_alvo: string;
   dias_restantes: number;
@@ -501,12 +515,14 @@ interface MetaAtivaPrazoOut {
 }
 
 interface MetasAtivasOut {
-  mensal: MetaAtivaMensalOut | null;
-  prazo: MetaAtivaPrazoOut | null;
+  mensais: MetaAtivaMensalOut[];
+  prazos: MetaAtivaPrazoOut[];
 }
 
 export interface MetaAtivaMensal {
   id: string;
+  nome: string | null;
+  wishlistItemId: string | null;
   valorAlvo: number;
   guardadoNoMes: number;
   percentual: number;
@@ -514,6 +530,8 @@ export interface MetaAtivaMensal {
 
 export interface MetaAtivaPrazo {
   id: string;
+  nome: string | null;
+  wishlistItemId: string | null;
   valorAlvo: number;
   dataAlvo: string;
   diasRestantes: number;
@@ -521,31 +539,33 @@ export interface MetaAtivaPrazo {
   percentual: number;
 }
 
+// Duas listas, não um par nulável (ADR-13): várias metas do mesmo tipo podem
+// valer ao mesmo tempo desde que criar uma deixou de aposentar a anterior.
 export interface MetasAtivas {
-  mensal: MetaAtivaMensal | null;
-  prazo: MetaAtivaPrazo | null;
+  mensais: MetaAtivaMensal[];
+  prazos: MetaAtivaPrazo[];
 }
 
 function paraMetasAtivas(out: MetasAtivasOut): MetasAtivas {
   return {
-    mensal: out.mensal
-      ? {
-          id: String(out.mensal.id),
-          valorAlvo: n(out.mensal.valor_alvo),
-          guardadoNoMes: n(out.mensal.guardado_no_mes),
-          percentual: out.mensal.percentual,
-        }
-      : null,
-    prazo: out.prazo
-      ? {
-          id: String(out.prazo.id),
-          valorAlvo: n(out.prazo.valor_alvo),
-          dataAlvo: out.prazo.data_alvo,
-          diasRestantes: out.prazo.dias_restantes,
-          guardadoAcumulado: n(out.prazo.guardado_acumulado),
-          percentual: out.prazo.percentual,
-        }
-      : null,
+    mensais: out.mensais.map((m) => ({
+      id: String(m.id),
+      nome: m.nome,
+      wishlistItemId: m.wishlist_item_id != null ? String(m.wishlist_item_id) : null,
+      valorAlvo: n(m.valor_alvo),
+      guardadoNoMes: n(m.guardado_no_mes),
+      percentual: m.percentual,
+    })),
+    prazos: out.prazos.map((m) => ({
+      id: String(m.id),
+      nome: m.nome,
+      wishlistItemId: m.wishlist_item_id != null ? String(m.wishlist_item_id) : null,
+      valorAlvo: n(m.valor_alvo),
+      dataAlvo: m.data_alvo,
+      diasRestantes: m.dias_restantes,
+      guardadoAcumulado: n(m.guardado_acumulado),
+      percentual: m.percentual,
+    })),
   };
 }
 
@@ -760,6 +780,76 @@ export interface ResultadoImportacao {
   ignoradasDuplicadas: number;
   regrasCriadas: number;
 }
+
+// --------------------------------------------------------------------------- //
+// Compra parcelada no cartão de crédito (ADR-14) — o cálculo (valor de cada
+// parcela, e o total com juros quando houver) mora no backend; o frontend só
+// manda os dados brutos que a pessoa digitou.
+// --------------------------------------------------------------------------- //
+
+export type ModoJuros = "valor" | "percentual";
+
+interface CompraParceladaOut {
+  id: number;
+  descricao: string;
+  conta_id: number;
+  categoria_id: number | null;
+  numero_parcelas: number;
+  tem_juros: boolean;
+  modo_juros: ModoJuros | null;
+  taxa_juros_pct: string | null;
+  valor_parcela: string;
+  valor_total: string;
+  criada_em: string;
+  parcelas: LancamentoOut[];
+}
+
+export interface CompraParcelada {
+  id: string;
+  descricao: string;
+  contaId: string;
+  categoriaId: string | null;
+  numeroParcelas: number;
+  temJuros: boolean;
+  modoJuros: ModoJuros | null;
+  taxaJurosPct: number | null;
+  valorParcela: number;
+  valorTotal: number;
+  criadaEm: string;
+  parcelas: Lancamento[];
+}
+
+function paraCompraParcelada(out: CompraParceladaOut): CompraParcelada {
+  return {
+    id: String(out.id),
+    descricao: out.descricao,
+    contaId: String(out.conta_id),
+    categoriaId: out.categoria_id != null ? String(out.categoria_id) : null,
+    numeroParcelas: out.numero_parcelas,
+    temJuros: out.tem_juros,
+    modoJuros: out.modo_juros,
+    taxaJurosPct: out.taxa_juros_pct != null ? n(out.taxa_juros_pct) : null,
+    valorParcela: n(out.valor_parcela),
+    valorTotal: n(out.valor_total),
+    criadaEm: out.criada_em,
+    parcelas: out.parcelas.map(paraLancamento),
+  };
+}
+
+/** Três combinações válidas, e só três (ADR-14) — o backend recusa qualquer
+ * campo que não pertença ao modo escolhido, então o tipo aqui já impede
+ * montar uma combinação inválida antes mesmo de mandar pro servidor. */
+export type CompraParceladaCriarDados = {
+  descricao: string;
+  contaId: string;
+  categoriaId?: string;
+  dataPrimeiraParcela: string;
+  numeroParcelas: number;
+} & (
+  | { temJuros: false; valorTotal: number }
+  | { temJuros: true; modoJuros: "valor"; valorParcela: number }
+  | { temJuros: true; modoJuros: "percentual"; valorTotal: number; taxaJurosPct: number }
+);
 
 // --------------------------------------------------------------------------- //
 // A API
@@ -1012,13 +1102,21 @@ export const api = {
   metasAtivas: () => requisitar<MetasAtivasOut>("/metas-poupanca/ativas").then(paraMetasAtivas),
   listarMetasPoupanca: () =>
     requisitar<MetaPoupancaOut[]>("/metas-poupanca").then((l) => l.map(paraMetaPoupancaResumo)),
-  criarMetaPoupanca: (dados: { tipo: TipoMetaPoupanca; valorAlvo: number; dataAlvo?: string }) =>
+  criarMetaPoupanca: (dados: {
+    tipo: TipoMetaPoupanca;
+    valorAlvo: number;
+    dataAlvo?: string;
+    nome?: string;
+    wishlistItemId?: string;
+  }) =>
     requisitar<void>("/metas-poupanca", {
       method: "POST",
       body: JSON.stringify({
         tipo: dados.tipo,
         valor_alvo: s(dados.valorAlvo),
         ...(dados.dataAlvo ? { data_alvo: dados.dataAlvo } : {}),
+        ...(dados.nome ? { nome: dados.nome } : {}),
+        ...(dados.wishlistItemId ? { wishlist_item_id: Number(dados.wishlistItemId) } : {}),
       }),
     }),
   excluirMetaPoupanca: (id: string) =>
@@ -1108,4 +1206,28 @@ export const api = {
         valor: s(dados.valor),
       }),
     }).then(paraCaixinha),
+
+  // Compra parcelada no cartão de crédito (ADR-14)
+  criarCompraParcelada: (ano: number, dados: CompraParceladaCriarDados) =>
+    requisitar<CompraParceladaOut>(`/anos/${ano}/compras-parceladas`, {
+      method: "POST",
+      body: JSON.stringify({
+        descricao: dados.descricao,
+        conta_id: Number(dados.contaId),
+        ...(dados.categoriaId ? { categoria_id: Number(dados.categoriaId) } : {}),
+        data_primeira_parcela: dados.dataPrimeiraParcela,
+        numero_parcelas: dados.numeroParcelas,
+        tem_juros: dados.temJuros,
+        ...(dados.temJuros
+          ? {
+              modo_juros: dados.modoJuros,
+              ...(dados.modoJuros === "valor"
+                ? { valor_parcela: s(dados.valorParcela) }
+                : { valor_total: s(dados.valorTotal), taxa_juros_pct: s(dados.taxaJurosPct) }),
+            }
+          : { valor_total: s(dados.valorTotal) }),
+      }),
+    }).then(paraCompraParcelada),
+  excluirCompraParcelada: (ano: number, id: string) =>
+    requisitar<void>(`/anos/${ano}/compras-parceladas/${id}`, { method: "DELETE" }),
 };
