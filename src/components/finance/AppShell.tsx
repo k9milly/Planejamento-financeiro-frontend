@@ -16,6 +16,7 @@ import {
 import { useState, type ReactNode } from "react";
 import { ANO_ATUAL, MONTHS } from "@/lib/finance-data";
 import { usePeriod } from "./period-context";
+import { SeletorEspaco } from "./SeletorEspaco";
 import { cn } from "@/lib/utils";
 
 const NAV = [
@@ -141,6 +142,7 @@ export function AppShell({
               <h1 className="text-lg font-semibold tracking-tight sm:text-xl">{title}</h1>
               {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
             </div>
+            <SeletorEspaco />
             <PeriodFilter />
             {actions}
           </div>

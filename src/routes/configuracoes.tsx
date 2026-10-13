@@ -3,7 +3,9 @@ import { useEffect, useState } from "react";
 import { CreditCard, Pencil, Plus, Trash2, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/finance/AppShell";
+import { ApagarContaSection } from "@/components/finance/ApagarContaSection";
 import { ConfirmarExclusao } from "@/components/finance/ConfirmarExclusao";
+import { EspacoSection } from "@/components/finance/EspacoSection";
 import { MetaPoupancaSection } from "@/components/finance/MetaPoupancaSection";
 import { usePeriod } from "@/components/finance/period-context";
 import {
@@ -52,8 +54,10 @@ function ConfigPage() {
     <AppShell title="Configurações" subtitle="Preferências da sua conta">
       <div className="grid gap-4 lg:grid-cols-2">
         <PerfilSection />
+        <EspacoSection />
         <ContasSection />
         <CategoriasSection />
+        <ApagarContaSection />
       </div>
     </AppShell>
   );

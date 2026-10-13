@@ -14,8 +14,12 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { api } from "@/lib/api-client";
 import { sessao } from "@/lib/sessao";
+import { EscolherEspaco } from "@/components/finance/EscolherEspaco";
 import { PeriodProvider } from "@/components/finance/period-context";
 import { Toaster } from "@/components/ui/sonner";
+import { Button } from "@/components/ui/button";
+import { descartarDadosDaSessao, useReiniciarAoMudarDeEspaco } from "@/hooks/useEspacos";
+import { useUsuario } from "@/hooks/useUsuario";
 
 function NotFoundComponent() {
   return (
@@ -195,7 +199,13 @@ function PortaoDeSessao() {
   useEffect(() => {
     // Um 401 em qualquer chamada (ver api-client.ts) chama isto — desloga
     // na hora, sem esperar a próxima verificação de sessão.
-    return sessao.observarExpiracao(() => queryClient.setQueryData(["sessao"], false));
+    return sessao.observarExpiracao(() => {
+      // Com várias pessoas usando o sistema (ADR-15), o dado em cache é de
+      // quem estava logado: some junto com a sessão, senão a próxima pessoa a
+      // entrar neste navegador veria o que sobrou na tela anterior.
+      descartarDadosDaSessao(queryClient);
+      queryClient.setQueryData(["sessao"], false);
+    });
   }, [queryClient]);
 
   const autenticado = status === "pending" ? null : (sessaoValida ?? false);
@@ -217,6 +227,54 @@ function PortaoDeSessao() {
     );
   }
 
+  // Logada e fora do login: antes de qualquer tela de dado financeiro, confere
+  // se há um espaço aberto.
+  if (autenticado === true && pathname !== "/login") {
+    return <PortaoDeEspaco />;
+  }
+
   // Required: nested routes render here. Removing <Outlet /> breaks all child routes.
+  return <Outlet />;
+}
+
+/**
+ * Impede o app de abrir "vazio" quando não há espaço selecionado (ADR-15).
+ *
+ * `espaco_atual_id` nulo faz toda listagem financeira voltar vazia e as rotas
+ * por ano responderem 404 — a mesma resposta de "não cadastrou nada ainda",
+ * com o significado oposto. Por isso a checagem mora aqui, no único ponto
+ * por onde passa toda rota logada: nenhuma tela individual precisa lembrar.
+ *
+ * `useUsuario` é a mesma query que o `AppShell` já usa — a pessoa logada é
+ * buscada uma vez só e, por refazer a busca ao voltar para a aba, uma remoção
+ * do espaço aberto aparece aqui sem precisar recarregar a página.
+ */
+function PortaoDeEspaco() {
+  const { data: usuario, status, refetch } = useUsuario();
+  useReiniciarAoMudarDeEspaco(usuario?.espacoAtualId);
+
+  if (status === "pending") {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <p className="text-sm text-muted-foreground">Carregando…</p>
+      </div>
+    );
+  }
+
+  if (status === "error" || !usuario) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-background px-4 text-center">
+        <p className="text-sm text-muted-foreground">Não foi possível carregar sua conta.</p>
+        <Button variant="outline" size="sm" onClick={() => refetch()}>
+          Tentar de novo
+        </Button>
+      </div>
+    );
+  }
+
+  if (usuario.espacoAtualId === null) {
+    return <EscolherEspaco usuario={usuario} />;
+  }
+
   return <Outlet />;
 }
