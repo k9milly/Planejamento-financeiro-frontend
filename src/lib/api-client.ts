@@ -52,7 +52,22 @@ export class ErroApi extends Error {
   }
 }
 
-async function requisitar<T>(caminho: string, init?: RequestInit): Promise<T> {
+/** Opções de `requisitar` que não são parte do `fetch`. */
+interface OpcoesRequisicao {
+  /**
+   * Um 401 aqui significa "credencial errada", não "sessão expirada" — não
+   * desloga. Só `DELETE /auth/eu`, que pede a senha de novo (ADR-15): senha
+   * errada responde 401, e deslogar a pessoa por isso seria o oposto de
+   * ajudar.
+   */
+  tratar401ComoErro?: boolean;
+}
+
+async function requisitar<T>(
+  caminho: string,
+  init?: RequestInit,
+  opcoes?: OpcoesRequisicao,
+): Promise<T> {
   const token = sessao.ler();
   // Upload de arquivo (importação de extrato, ADR-08): `FormData` precisa
   // que o navegador defina o `Content-Type` sozinho (com o boundary do
@@ -69,7 +84,7 @@ async function requisitar<T>(caminho: string, init?: RequestInit): Promise<T> {
 
   // 401 em qualquer chamada desloga na hora — sem refresh token (ADR-03).
   // Centralizado aqui, não em cada hook: é o "interceptor" que o ADR-03 pede.
-  if (resposta.status === 401 && !caminho.startsWith("/auth/login")) {
+  if (resposta.status === 401 && !caminho.startsWith("/auth/login") && !opcoes?.tratar401ComoErro) {
     sessao.expirou();
     throw new ErroApi("Sessão expirada. Entre novamente.", 401);
   }
@@ -104,6 +119,14 @@ interface TokenOut {
   token: string;
   email: string;
 }
+export type PapelEspaco = "dono" | "membro";
+
+interface EspacoDoUsuarioOut {
+  id: number;
+  nome: string;
+  papel: PapelEspaco;
+}
+
 interface UsuarioOut {
   id: number;
   email: string;
@@ -112,6 +135,17 @@ interface UsuarioOut {
   alertas_email_ativo: boolean;
   // Se a tela mostra "Orçamentos por categoria" (ADR-11) — nasce `true`.
   mostrar_orcamento_categoria: boolean;
+  // `null` = a pessoa não está vendo espaço nenhum (ADR-15) — por exemplo,
+  // depois de ser removida do que estava aberto. A spec declara `number`; na
+  // prática pode ser nulo (ver CONTRATO-API.md do backend).
+  espaco_atual_id: number | null;
+  espacos: EspacoDoUsuarioOut[];
+}
+
+export interface EspacoDoUsuario {
+  id: string;
+  nome: string;
+  papel: PapelEspaco;
 }
 
 export interface Usuario {
@@ -120,6 +154,15 @@ export interface Usuario {
   nome: string | null;
   alertasEmailAtivo: boolean;
   mostrarOrcamentoCategoria: boolean;
+  /**
+   * Qual espaço esta sessão está vendo. **`null` não é "sem dados"**: com ele,
+   * toda listagem de dado financeiro volta vazia e as rotas por ano
+   * respondem 404 — idêntico, na resposta, a "não cadastrou nada ainda", e
+   * com o significado oposto. A tela precisa pedir para escolher um espaço
+   * (ver `PortaoDeEspaco` em `__root.tsx`), nunca mostrar o app vazio.
+   */
+  espacoAtualId: string | null;
+  espacos: EspacoDoUsuario[];
 }
 
 function paraUsuario(out: UsuarioOut): Usuario {
@@ -129,6 +172,40 @@ function paraUsuario(out: UsuarioOut): Usuario {
     nome: out.nome,
     alertasEmailAtivo: out.alertas_email_ativo,
     mostrarOrcamentoCategoria: out.mostrar_orcamento_categoria,
+    espacoAtualId: out.espaco_atual_id != null ? String(out.espaco_atual_id) : null,
+    espacos: out.espacos.map((e) => ({ id: String(e.id), nome: e.nome, papel: e.papel })),
+  };
+}
+
+// --------------------------------------------------------------------------- //
+// Espaços financeiros (ADR-15) — o filtro por espaço é automático no backend:
+// nenhuma tela de dado financeiro manda `espaco_id` em lugar nenhum. Só estas
+// rotas falam de espaço explicitamente.
+// --------------------------------------------------------------------------- //
+
+interface MembroEspacoOut {
+  usuario_id: number;
+  email: string;
+  nome: string | null;
+  papel: PapelEspaco;
+  entrou_em: string;
+}
+
+export interface MembroEspaco {
+  usuarioId: string;
+  email: string;
+  nome: string | null;
+  papel: PapelEspaco;
+  entrouEm: string;
+}
+
+function paraMembroEspaco(out: MembroEspacoOut): MembroEspaco {
+  return {
+    usuarioId: String(out.usuario_id),
+    email: out.email,
+    nome: out.nome,
+    papel: out.papel,
+    entrouEm: out.entrou_em,
   };
 }
 
@@ -886,6 +963,34 @@ export const api = {
       }),
     }).then(paraUsuario),
   sair: () => sessao.limpar(),
+
+  // Espaços (ADR-15)
+  trocarEspacoAtual: (espacoId: string) =>
+    requisitar<UsuarioOut>("/auth/espaco-atual", {
+      method: "PATCH",
+      body: JSON.stringify({ espaco_id: Number(espacoId) }),
+    }).then(paraUsuario),
+  renomearEspaco: (espacoId: string, nome: string) =>
+    requisitar<{ id: number; nome: string }>(`/espacos/${espacoId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ nome }),
+    }),
+  listarMembrosEspaco: (espacoId: string) =>
+    requisitar<MembroEspacoOut[]>(`/espacos/${espacoId}/membros`).then((l) =>
+      l.map(paraMembroEspaco),
+    ),
+  removerMembroEspaco: (espacoId: string, usuarioId: string) =>
+    requisitar<void>(`/espacos/${espacoId}/membros/${usuarioId}`, { method: "DELETE" }),
+  // Devolve o JSON como veio (valores monetários já são string) — a tela só o
+  // salva num arquivo, não o interpreta.
+  exportarEspaco: (espacoId: string) => requisitar<unknown>(`/espacos/${espacoId}/exportar`),
+  // 401 aqui é "senha errada", não "sessão expirada" — ver `OpcoesRequisicao`.
+  apagarConta: (senha: string) =>
+    requisitar<void>(
+      "/auth/eu",
+      { method: "DELETE", body: JSON.stringify({ senha }) },
+      { tratar401ComoErro: true },
+    ),
 
   // Resumo
   resumo: (ano: number) => requisitar<ResumoAnoOut>(`/anos/${ano}/resumo`).then(paraResumoAno),

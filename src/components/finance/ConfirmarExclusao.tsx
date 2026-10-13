@@ -18,8 +18,10 @@ interface ConfirmarExclusaoProps {
   titulo: string;
   confirmando: boolean;
   aoConfirmar: () => void;
-  /** "Excluir" (padrão) ou "Desativar", pros quatro casos que nunca apagam de verdade. */
-  rotuloConfirmar?: "Excluir" | "Desativar";
+  /** "Excluir" (padrão); "Desativar" pros casos que nunca apagam de verdade; ou outro verbo (ex.: "Remover"). */
+  rotuloConfirmar?: string;
+  /** Texto do botão enquanto roda. Sem isto: "Desativando…" para "Desativar", "Excluindo…" para o resto. */
+  rotuloPendente?: string;
   children: ReactNode;
 }
 
@@ -43,10 +45,10 @@ export function ConfirmarExclusao({
   confirmando,
   aoConfirmar,
   rotuloConfirmar = "Excluir",
+  rotuloPendente = rotuloConfirmar === "Desativar" ? "Desativando…" : "Excluindo…",
   children,
 }: ConfirmarExclusaoProps) {
   const cancelarRef = useRef<HTMLButtonElement>(null);
-  const rotuloPendente = rotuloConfirmar === "Desativar" ? "Desativando…" : "Excluindo…";
 
   return (
     <AlertDialog open={aberto} onOpenChange={(v) => !v && aoFechar()}>
