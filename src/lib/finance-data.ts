@@ -187,6 +187,13 @@ export const hojeLocal = (): string => {
 // seguinte, quando o ano corrente deixasse de aparecer nas opções.
 export const ANO_ATUAL = new Date().getFullYear();
 
+/**
+ * Mês atual (1–12). `getMonth()` é 0-indexado (setembro = 8), por isso o +1.
+ * Função, não constante, de propósito: ao contrário do ano, o mês muda com a
+ * aba aberta e precisa ser lido na hora de usar.
+ */
+export const mesAtual = (): number => new Date().getMonth() + 1;
+
 export const ROTULO_TIPO_LANCAMENTO: Record<TipoLancamento, string> = {
   entrada: "Entrada",
   saida: "Saída",

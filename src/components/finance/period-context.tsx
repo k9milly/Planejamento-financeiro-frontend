@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
-import { ANO_ATUAL } from "@/lib/finance-data";
+import { ANO_ATUAL, mesAtual } from "@/lib/finance-data";
 
 interface PeriodValue {
   month: number; // 0 = ano inteiro
@@ -12,13 +12,6 @@ const PeriodContext = createContext<PeriodValue | null>(null);
 
 const CHAVE_MES = "planejamento:periodo:mes";
 const CHAVE_ANO = "planejamento:periodo:ano";
-
-// Mês atual (1-12), com 0 reservado para "Ano inteiro" — mesma convenção do
-// <select> no AppShell. `getMonth()` é 0-indexado (setembro = 8), por isso o
-// +1.
-function mesAtual(): number {
-  return new Date().getMonth() + 1;
-}
 
 // Lê uma preferência de período do localStorage, validando o valor antes de
 // confiar nele — um dado corrompido ou de uma versão antiga não pode deixar a

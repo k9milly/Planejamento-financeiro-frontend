@@ -18,7 +18,13 @@ import { useAtualizarConta, useContas, useCriarConta, useExcluirConta } from "@/
 import { useDesfazerFatura, useFatura, usePagarFatura } from "@/hooks/useFatura";
 import { useResumo } from "@/hooks/useResumo";
 import { useAtualizarUsuario, useUsuario } from "@/hooks/useUsuario";
-import { formatBRL, type Categoria, type Conta, type TipoConta } from "@/lib/finance-data";
+import {
+  formatBRL,
+  mesAtual,
+  type Categoria,
+  type Conta,
+  type TipoConta,
+} from "@/lib/finance-data";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -414,7 +420,7 @@ function CartaoLinha({
   onPagar: () => void;
 }) {
   const { month } = usePeriod();
-  const mes = month === 0 ? new Date().getMonth() + 1 : month;
+  const mes = month === 0 ? mesAtual() : month;
   const { data: fatura } = useFatura(ano, cartao.id, mes);
   const paga = fatura?.situacao === "pago";
 
@@ -472,7 +478,7 @@ function PagarFaturaDialog({
   onFechar: () => void;
 }) {
   const { month } = usePeriod();
-  const mes = month === 0 ? new Date().getMonth() + 1 : month;
+  const mes = month === 0 ? mesAtual() : month;
   const { data: fatura } = useFatura(ano, cartao.id, mes);
   const pagar = usePagarFatura(ano);
   const [contaPagamentoId, setContaPagamentoId] = useState(contasCorrentes[0]?.id ?? "");
@@ -574,7 +580,13 @@ function CategoriasSection() {
       toast.error("Informe o nome da categoria.");
       return;
     }
-    const limiteMensal = form.limiteMensal ? Number(form.limiteMensal.replace(",", ".")) : null;
+    const limiteMensal = form.limiteMensal.trim()
+      ? Number(form.limiteMensal.replace(",", "."))
+      : null;
+    if (limiteMensal !== null && (!Number.isFinite(limiteMensal) || limiteMensal <= 0)) {
+      toast.error("Limite mensal inválido.");
+      return;
+    }
     const mutacao = editing
       ? atualizar.mutateAsync({
           id: editing.id,

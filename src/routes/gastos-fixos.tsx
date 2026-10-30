@@ -17,6 +17,7 @@ import {
 } from "@/hooks/useGastosFixos";
 import {
   formatBRL,
+  mesAtual,
   MONTHS,
   ROTULO_FORMA_PAGAMENTO,
   type FormaPagamento,
@@ -81,7 +82,7 @@ function emptyForm(contaId: string, categoriaId: string): FormState {
 
 function GastosFixosPage() {
   const { month, year } = usePeriod();
-  const mesAlvo = month === 0 ? new Date().getMonth() + 1 : month;
+  const mesAlvo = month === 0 ? mesAtual() : month;
 
   const { data: items = [], isLoading } = useGastosFixos(year);
   const { data: accounts = [] } = useContas();

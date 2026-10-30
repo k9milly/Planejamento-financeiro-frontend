@@ -962,7 +962,6 @@ export const api = {
           : {}),
       }),
     }).then(paraUsuario),
-  sair: () => sessao.limpar(),
 
   // Espaços (ADR-15)
   trocarEspacoAtual: (espacoId: string) =>

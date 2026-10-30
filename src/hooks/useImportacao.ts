@@ -25,6 +25,7 @@ export function useConfirmarImportacao(ano: number) {
       qc.invalidateQueries({ queryKey: ["lancamentos", ano] });
       qc.invalidateQueries({ queryKey: ["resumo", ano] });
       qc.invalidateQueries({ queryKey: ["alertas"] });
+      qc.invalidateQueries({ queryKey: ["fatura", ano] });
     },
   });
 }

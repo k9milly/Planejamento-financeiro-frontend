@@ -176,7 +176,11 @@ function ContaCaixinhasGrupo({ conta, year }: { conta: Conta; year: number }) {
         .catch((e) => toast.error(e instanceof Error ? e.message : "Não foi possível salvar."));
       return;
     }
-    const saldoInicial = form.saldoInicial ? Number(form.saldoInicial.replace(",", ".")) : 0;
+    const saldoInicial = form.saldoInicial.trim() ? Number(form.saldoInicial.replace(",", ".")) : 0;
+    if (!Number.isFinite(saldoInicial) || saldoInicial < 0) {
+      toast.error("Saldo inicial inválido.");
+      return;
+    }
     criar
       .mutateAsync({
         nome: form.nome.trim(),
