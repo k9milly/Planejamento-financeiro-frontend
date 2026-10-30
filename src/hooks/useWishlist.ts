@@ -16,10 +16,15 @@ export function useWishlistTotal(ano: number) {
   });
 }
 
-/** Qualquer mudança num item afeta o total — invalida as duas chaves juntas. */
+/**
+ * Qualquer mudança num item afeta o total — invalida as duas chaves juntas.
+ * Uma meta pode estar vinculada ao item (ADR-13); apagar o item desfaz o
+ * vínculo no backend (`ON DELETE SET NULL`), então as metas também recarregam.
+ */
 function invalidarTudo(qc: ReturnType<typeof useQueryClient>, ano: number) {
   qc.invalidateQueries({ queryKey: ["wishlist", ano] });
   qc.invalidateQueries({ queryKey: ["wishlist-total", ano] });
+  qc.invalidateQueries({ queryKey: ["metas-poupanca"] });
 }
 
 export function useCriarDesejo(ano: number) {

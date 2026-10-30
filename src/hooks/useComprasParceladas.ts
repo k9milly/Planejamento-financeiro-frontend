@@ -8,6 +8,9 @@ import { api, type CompraParceladaCriarDados } from "@/lib/api-client";
 function invalidarTudo(qc: ReturnType<typeof useQueryClient>) {
   qc.invalidateQueries({ queryKey: ["lancamentos"] });
   qc.invalidateQueries({ queryKey: ["resumo"] });
+  // As parcelas no crédito caem em faturas (e podem gerar alerta de vencimento).
+  qc.invalidateQueries({ queryKey: ["fatura"] });
+  qc.invalidateQueries({ queryKey: ["alertas"] });
 }
 
 export function useCriarCompraParcelada(ano: number) {

@@ -17,8 +17,6 @@ export const sessao = {
 
   guardar: (token: string) => localStorage.setItem(CHAVE, token),
 
-  limpar: () => localStorage.removeItem(CHAVE),
-
   /** Um 401 em qualquer chamada desloga na hora — sem refresh token (ADR-03). */
   expirou: () => {
     localStorage.removeItem(CHAVE);

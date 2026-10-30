@@ -16,10 +16,22 @@ export function useLancamentos(ano: number, filtros?: FiltrosLancamentos) {
   });
 }
 
-/** Mutação de escrita invalida lançamentos **e** resumo — todo lançamento muda algum total. */
+/**
+ * Mutação de escrita invalida lançamentos **e** resumo — todo lançamento muda
+ * algum total. Também invalida o que o backend deriva de lançamentos: o saldo
+ * da caixinha e o progresso da meta (guardado/retirado/rendimento, ADR-06 e
+ * ADR-10), a fatura do cartão e os alertas de vencimento, e a situação do
+ * gasto fixo (apagar o lançamento gerado por "pagar" a desfaz). Sem saber a
+ * conta/cartão afetados aqui, usa os prefixos inteiros, como `useCaixinhas`.
+ */
 function invalidarTudo(qc: ReturnType<typeof useQueryClient>, ano: number) {
   qc.invalidateQueries({ queryKey: ["lancamentos", ano] });
   qc.invalidateQueries({ queryKey: ["resumo", ano] });
+  qc.invalidateQueries({ queryKey: ["caixinhas"] });
+  qc.invalidateQueries({ queryKey: ["metas-poupanca"] });
+  qc.invalidateQueries({ queryKey: ["fatura", ano] });
+  qc.invalidateQueries({ queryKey: ["alertas"] });
+  qc.invalidateQueries({ queryKey: ["gastos-fixos", ano] });
 }
 
 export function useCriarLancamento(ano: number) {
