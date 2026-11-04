@@ -121,6 +121,14 @@ function ImportacaoPage() {
     [linhas, mostrarDuplicadas],
   );
   const quantidadeDuplicadas = (linhas ?? []).filter((l) => l.duplicado).length;
+  // Fatura de cartão importada para uma conta que não é de cartão: o backend
+  // recusa a confirmação inteira (422) — melhor avisar aqui, antes da pessoa
+  // gastar tempo revisando o lote.
+  const contaDestino = contas.find((c) => c.id === contaId);
+  const faturaEmContaErrada =
+    (linhas ?? []).some((l) => l.formaPagamentoSugerida === "credito") &&
+    !!contaDestino &&
+    contaDestino.tipo !== "cartao_credito";
   // Só conta o que realmente vai na confirmação — duplicada nunca vai,
   // mesmo que `marcada` tenha ficado `true` por padrão (ela só fica oculta
   // por padrão, o campo em si não muda).
@@ -143,6 +151,7 @@ function ImportacaoPage() {
           tipo: l.tipoSugerido,
           contaId,
           ...(l.tipoSugerido === "saida" && l.categoriaId ? { categoriaId: l.categoriaId } : {}),
+          ...(l.formaPagamentoSugerida ? { formaPagamento: l.formaPagamentoSugerida } : {}),
           ...(l.lembrarCategoria && l.categoriaId ? { aprenderPadrao: l.descricao } : {}),
           descricao: l.descricao,
         })),
@@ -189,7 +198,8 @@ function ImportacaoPage() {
               {formato === "pdf" && (
                 <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
                   <AlertTriangle size={13} className="mt-0.5 shrink-0 text-accent" />
-                  PDF funciona para Nubank e Mercado Pago. Para outros bancos, use OFX, CSV ou XLSX.
+                  PDF funciona para o extrato do Nubank, o extrato do Mercado Pago e a fatura do
+                  cartão Mercado Pago. Para os outros, use OFX, CSV ou XLSX.
                 </p>
               )}
             </div>
@@ -219,6 +229,8 @@ function ImportacaoPage() {
               </select>
               <p className="text-xs text-muted-foreground">
                 Aplicada a todas as transações marcadas nesta importação.
+                {formato === "pdf" &&
+                  " Ao importar a fatura de um cartão, escolha a conta do cartão de crédito, não a conta corrente."}
               </p>
             </div>
             <Button onClick={enviar} disabled={previa.isPending} className="w-fit gap-2">
@@ -247,6 +259,21 @@ function ImportacaoPage() {
                 dois — os identificadores vêm de origens diferentes. As linhas que já existirem caem
                 em "pode ser repetida", desmarcadas por padrão; confira antes de marcá-las.
               </p>
+            </div>
+          )}
+
+          {faturaEmContaErrada && (
+            <div
+              role="alert"
+              className="panel mb-4 flex items-start gap-2 border-l-4 border-expense p-4 text-sm"
+            >
+              <AlertTriangle size={16} className="mt-0.5 shrink-0 text-expense" />
+              <span>
+                Este arquivo parece ser a fatura de um cartão de crédito, mas a conta de destino
+                escolhida (<strong>{contaDestino?.nome}</strong>) não é uma conta de cartão. A
+                confirmação vai ser recusada. Clique em <strong>Cancelar</strong> e refaça a leitura
+                escolhendo a conta do cartão.
+              </span>
             </div>
           )}
 

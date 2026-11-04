@@ -782,6 +782,8 @@ interface TransacaoPreviaOut {
   valor: string;
   descricao: string;
   tipo_sugerido: "entrada" | "saida";
+  /** Só vem preenchida na fatura de cartão (sempre "credito"); extrato de conta vem `null`. */
+  forma_pagamento_sugerida: FormaPagamento | null;
   categoria_sugerida_id: number | null;
   categoria_sugerida_nome: string | null;
   duplicado: boolean;
@@ -801,6 +803,12 @@ export interface TransacaoPrevia {
   valor: number;
   descricao: string;
   tipoSugerido: "entrada" | "saida";
+  /**
+   * Preenchida só ao importar a fatura de um cartão ("credito"). Precisa voltar
+   * em `TransacaoParaConfirmar.formaPagamento`: sem ela, o backend recusa a
+   * confirmação inteira (422) por a conta ser de cartão.
+   */
+  formaPagamentoSugerida: FormaPagamento | null;
   categoriaSugeridaId: string | null;
   categoriaSugeridaNome: string | null;
   duplicado: boolean;
@@ -824,6 +832,7 @@ function paraPreviaImportacao(out: PreviaImportacaoOut): PreviaImportacao {
       valor: n(t.valor),
       descricao: t.descricao,
       tipoSugerido: t.tipo_sugerido,
+      formaPagamentoSugerida: t.forma_pagamento_sugerida ?? null,
       categoriaSugeridaId: t.categoria_sugerida_id != null ? String(t.categoria_sugerida_id) : null,
       categoriaSugeridaNome: t.categoria_sugerida_nome,
       duplicado: t.duplicado,
@@ -841,6 +850,8 @@ export interface TransacaoParaConfirmar {
   tipo: "entrada" | "saida";
   contaId: string;
   categoriaId?: string;
+  /** Devolve `TransacaoPrevia.formaPagamentoSugerida` quando ela veio preenchida. */
+  formaPagamento?: FormaPagamento;
   /** Preenchido = grava uma regra de categorização com este padrão ao confirmar. */
   aprenderPadrao?: string;
   descricao: string;
@@ -1250,6 +1261,7 @@ export const api = {
           tipo: t.tipo,
           conta_id: Number(t.contaId),
           ...(t.categoriaId ? { categoria_id: Number(t.categoriaId) } : {}),
+          ...(t.formaPagamento ? { forma_pagamento: t.formaPagamento } : {}),
           ...(t.aprenderPadrao ? { aprender_padrao: t.aprenderPadrao } : {}),
           descricao: t.descricao,
         })),
