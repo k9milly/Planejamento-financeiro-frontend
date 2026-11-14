@@ -1,4 +1,4 @@
-# Amethyst Finance
+# Amethysgit fetchgit fetcht Finance
 
 Interface de planejamento financeiro pessoal, estilo dashboard/SaaS, integrada a um backend real (FastAPI).
 
@@ -24,3 +24,29 @@ cd <repository-name>
 bun install
 bun run dev
 ```
+
+## Testes
+
+Os testes usam [Vitest](https://vitest.dev) (ver `docs/adr/ADR-20` no repositório do back).
+Para rodar todos, uma vez:
+
+```sh
+bun run test
+```
+
+Use `bun run test`, **não** `bun test`: sem o `run`, o Bun usa o executor de testes dele, não o
+Vitest. (`npm test` também funciona.) A saída termina com algo como `Tests  63 passed (63)`. Se
+algum falhar, o nome do teste e o que era esperado aparecem em vermelho.
+
+Dois tipos de teste hoje:
+
+- **Contrato com a API** (`src/lib/api-client.contrato.test.ts`): confere que cada endereço que o
+  `api-client` chama existe no backend. Compara com `src/lib/contrato/openapi.json`, uma cópia da
+  lista de rotas que o backend publica. Quando o backend mudar o contrato, baixe o arquivo de
+  novo (`https://planejamento-financeiro.fly.dev/openapi.json`), troque a cópia e rode os testes:
+  o que quebrou aparece na hora.
+- **Telas** (`src/components/finance/*.test.tsx`): desenham o componente num "navegador de
+  mentira" e conferem o que aparece. Cada um protege um defeito que já aconteceu.
+
+A configuração mora em `vitest.config.ts`, separada do `vite.config.ts` (que é gerenciado pela
+Lovable e não deve ser editado à mão).

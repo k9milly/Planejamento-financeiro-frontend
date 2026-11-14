@@ -1,12 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { CreditCard, Pencil, Plus, Trash2, Wallet } from "lucide-react";
+import { Pencil, Plus, Trash2, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/finance/AppShell";
 import { ApagarContaSection } from "@/components/finance/ApagarContaSection";
+import { CartaoLinha } from "@/components/finance/CartaoLinha";
 import { ConfirmarExclusao } from "@/components/finance/ConfirmarExclusao";
 import { EspacoSection } from "@/components/finance/EspacoSection";
 import { MetaPoupancaSection } from "@/components/finance/MetaPoupancaSection";
+import { PagarFaturaDialog } from "@/components/finance/PagarFaturaDialog";
 import { usePeriod } from "@/components/finance/period-context";
 import {
   useAtualizarCategoria,
@@ -15,7 +17,6 @@ import {
   useExcluirCategoria,
 } from "@/hooks/useCategorias";
 import { useAtualizarConta, useContas, useCriarConta, useExcluirConta } from "@/hooks/useContas";
-import { useDesfazerFatura, useFatura, usePagarFatura } from "@/hooks/useFatura";
 import { useResumo } from "@/hooks/useResumo";
 import { useAtualizarUsuario, useUsuario } from "@/hooks/useUsuario";
 import {
@@ -156,7 +157,9 @@ function comSaldo(conta: Conta, porConta: { contaId: string; saldo: number }[]):
 }
 
 function ContasSection() {
-  const { year } = usePeriod();
+  const { year, month } = usePeriod();
+  // Mês da fatura de cada cartão: o selecionado, ou o atual em "Ano inteiro".
+  const mes = month === 0 ? mesAtual() : month;
   const { data: contas, isLoading } = useContas();
   const { data: resumo } = useResumo(year);
   const criar = useCriarConta();
@@ -171,14 +174,10 @@ function ContasSection() {
 
   const contasCorrentes = (contas ?? []).filter((c) => c.tipo === "corrente");
   const contasComSaldo = (contas ?? []).map((c) => comSaldo(c, resumo?.porConta ?? []));
-  const cartoesComFatura = (contas ?? [])
-    .filter((c) => c.tipo === "cartao_credito")
-    .map((c) =>
-      comSaldo(
-        c,
-        (resumo?.porCartao ?? []).map((p) => ({ ...p, saldo: -p.saldo })),
-      ),
-    );
+  // A fatura de cada cartão vem de `useFatura` (dentro de `CartaoLinha`), não do
+  // resumo: o resumo anual mostra o saldo de dezembro, com as parcelas do ano
+  // inteiro somadas.
+  const cartoes = (contas ?? []).filter((c) => c.tipo === "cartao_credito");
 
   function openNew() {
     setEditing(null);
@@ -286,11 +285,12 @@ function ContasSection() {
               </div>
             </li>
           ))}
-        {cartoesComFatura.map((cartao) => (
+        {cartoes.map((cartao) => (
           <CartaoLinha
             key={cartao.id}
             cartao={cartao}
             ano={year}
+            mes={mes}
             onEditar={() => openEdit(cartao)}
             onExcluir={() => setConfirmando(cartao)}
             onPagar={() => setPagando(cartao)}
@@ -373,6 +373,7 @@ function ContasSection() {
       {pagando && (
         <PagarFaturaDialog
           cartao={pagando}
+          mes={mes}
           ano={year}
           contasCorrentes={contasCorrentes}
           onFechar={() => setPagando(null)}
@@ -400,140 +401,6 @@ function ContasSection() {
         )}
       </ConfirmarExclusao>
     </section>
-  );
-}
-
-/** Uma linha de cartão: precisa da fatura do mês, então mora num componente
- * próprio — chamar `useFatura` dentro de um `.map()` no componente pai
- * violaria as Rules of Hooks (número de hooks mudaria a cada conta). */
-function CartaoLinha({
-  cartao,
-  ano,
-  onEditar,
-  onExcluir,
-  onPagar,
-}: {
-  cartao: Conta;
-  ano: number;
-  onEditar: () => void;
-  onExcluir: () => void;
-  onPagar: () => void;
-}) {
-  const { month } = usePeriod();
-  const mes = month === 0 ? mesAtual() : month;
-  const { data: fatura } = useFatura(ano, cartao.id, mes);
-  const paga = fatura?.situacao === "pago";
-
-  return (
-    <li className="flex items-center gap-3 py-3 text-sm">
-      <span
-        className="flex size-9 shrink-0 items-center justify-center rounded-lg"
-        style={{ backgroundColor: `${cartao.cor}26`, color: cartao.cor }}
-      >
-        <CreditCard size={16} />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-medium">{cartao.nome}</p>
-        <p className="text-xs text-muted-foreground">
-          Cartão de crédito • vence dia {cartao.diaVencimentoFatura}
-        </p>
-      </div>
-      <div className="text-right">
-        <p className="tabular-nums text-expense">
-          {formatBRL(fatura?.valorEmAberto ?? cartao.saldo ?? 0)}
-        </p>
-        <p className="text-xs text-muted-foreground">
-          fatura em aberto •{" "}
-          <span className={paga ? "text-income" : "text-muted-foreground"}>
-            {paga ? "paga" : "pendente"}
-          </span>
-        </p>
-      </div>
-      {!paga && (
-        <Button size="sm" variant="secondary" onClick={onPagar}>
-          Pagar fatura
-        </Button>
-      )}
-      <div className="flex shrink-0 gap-1">
-        <Button variant="ghost" size="icon" aria-label="Editar conta" onClick={onEditar}>
-          <Pencil size={16} />
-        </Button>
-        <Button variant="ghost" size="icon" aria-label="Excluir conta" onClick={onExcluir}>
-          <Trash2 size={16} className="text-expense" />
-        </Button>
-      </div>
-    </li>
-  );
-}
-
-function PagarFaturaDialog({
-  cartao,
-  ano,
-  contasCorrentes,
-  onFechar,
-}: {
-  cartao: Conta;
-  ano: number;
-  contasCorrentes: Conta[];
-  onFechar: () => void;
-}) {
-  const { month } = usePeriod();
-  const mes = month === 0 ? mesAtual() : month;
-  const { data: fatura } = useFatura(ano, cartao.id, mes);
-  const pagar = usePagarFatura(ano);
-  const [contaPagamentoId, setContaPagamentoId] = useState(contasCorrentes[0]?.id ?? "");
-
-  function confirmar() {
-    pagar
-      .mutateAsync({
-        cartaoId: cartao.id,
-        mes,
-        ...(contaPagamentoId ? { contaPagamentoId } : {}),
-      })
-      .then(() => {
-        toast.success(`Fatura da ${cartao.nome} paga.`);
-        onFechar();
-      })
-      .catch((e) =>
-        toast.error(e instanceof Error ? e.message : "Não foi possível pagar a fatura."),
-      );
-  }
-
-  return (
-    <Dialog open onOpenChange={(v) => !v && onFechar()}>
-      <DialogContent className="bg-card">
-        <DialogHeader>
-          <DialogTitle>Pagar fatura — {cartao.nome}</DialogTitle>
-        </DialogHeader>
-        <p className="text-sm text-muted-foreground">
-          Valor em aberto:{" "}
-          <span className="font-medium text-expense">{formatBRL(fatura?.valorEmAberto ?? 0)}</span>.
-        </p>
-        <div className="grid gap-2">
-          <Label htmlFor="conta-pagamento">De qual conta sai o pagamento?</Label>
-          <select
-            id="conta-pagamento"
-            className={selectCls}
-            value={contaPagamentoId}
-            onChange={(e) => setContaPagamentoId(e.target.value)}
-          >
-            {contasCorrentes.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.nome}
-              </option>
-            ))}
-          </select>
-        </div>
-        <DialogFooter>
-          <Button variant="ghost" onClick={onFechar}>
-            Cancelar
-          </Button>
-          <Button onClick={confirmar} disabled={pagar.isPending}>
-            Confirmar pagamento
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }
 
