@@ -47,14 +47,16 @@ export interface Conta {
   /** 1–31; só quando tipo === "cartao_credito". */
   diaVencimentoFatura?: number;
   /**
-   * `GET /contas` não devolve saldo — o número real vem de
-   * `GET /anos/{ano}/resumo` (`por_conta`/`por_cartao`), casado por `id`.
-   * Ausente numa `Conta` "crua" (recém-listada); presente depois do join
-   * feito em `ContasSection`/Dashboard.
+   * Só para conta corrente. `GET /contas` não devolve saldo — o número real vem
+   * de `GET /anos/{ano}/resumo` (`por_conta`), casado por `id`. Ausente numa
+   * `Conta` "crua" (recém-listada); presente depois do join feito em
+   * `ContasSection`/Dashboard.
+   *
+   * **Cartão de crédito não tem saldo aqui:** a fatura vem de
+   * `GET …/fatura/{mes}` (`useFatura`). O `por_cartao` do resumo é o fechamento
+   * de dezembro, com as parcelas do ano todo — não é a fatura do mês.
    */
   saldo?: number;
-  /** Idem, só quando tipo === "cartao_credito" — a fatura em aberto. */
-  faturaEmAberto?: number;
 }
 
 export interface Lancamento {

@@ -14,9 +14,10 @@ import {
   YAxis,
   ComposedChart,
 } from "recharts";
-import { ArrowDownRight, ArrowUpRight, CreditCard, PiggyBank, Wallet } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, PiggyBank, Wallet } from "lucide-react";
 import { AlertasVencimento } from "@/components/finance/AlertasVencimento";
 import { AppShell } from "@/components/finance/AppShell";
+import { CartaoFaturaCard } from "@/components/finance/CartaoFaturaCard";
 import { CalendarioVencimentos } from "@/components/finance/CalendarioVencimentos";
 import { KpiCard } from "@/components/finance/KpiCard";
 import { usePeriod } from "@/components/finance/period-context";
@@ -25,7 +26,14 @@ import { useContas } from "@/hooks/useContas";
 import { useLancamentos } from "@/hooks/useLancamentos";
 import { useResumo } from "@/hooks/useResumo";
 import type { GastoCategoria } from "@/lib/api-client";
-import { MONTHS, MONTHS_ABREVIADOS, formatBRL, formatDate, type Conta } from "@/lib/finance-data";
+import {
+  MONTHS,
+  MONTHS_ABREVIADOS,
+  formatBRL,
+  formatDate,
+  mesAtual,
+  type Conta,
+} from "@/lib/finance-data";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/")({
@@ -111,14 +119,11 @@ function Dashboard() {
         }));
 
   const contasComSaldo = contas.map((c) => comSaldo(c, resumo?.porConta ?? []));
-  const cartoesComFatura = contas
-    .filter((c) => c.tipo === "cartao_credito")
-    .map((c) =>
-      comSaldo(
-        c,
-        (resumo?.porCartao ?? []).map((p) => ({ ...p, saldo: -p.saldo })),
-      ),
-    );
+  // A fatura de cada cartão vem de `useFatura` (dentro de `CartaoFaturaCard`),
+  // não do resumo: o resumo anual mostra o saldo de dezembro, com as parcelas
+  // do ano inteiro somadas.
+  const cartoes = contas.filter((c) => c.tipo === "cartao_credito");
+  const mesDaFatura = month === 0 ? mesAtual() : month;
 
   const recent = [...recentes].sort((a, b) => b.data.localeCompare(a.data)).slice(0, 6);
 
@@ -206,24 +211,8 @@ function Dashboard() {
                 <p className="text-xs text-muted-foreground">saldo disponível</p>
               </div>
             ))}
-          {cartoesComFatura.map((conta) => (
-            <div key={conta.id} className="rounded-xl border border-border bg-surface-2 p-4">
-              <div className="flex items-center gap-2">
-                <span
-                  className="flex size-8 items-center justify-center rounded-lg"
-                  style={{ backgroundColor: `${conta.cor}26`, color: conta.cor }}
-                >
-                  <CreditCard size={15} />
-                </span>
-                <p className="truncate text-sm font-medium">{conta.nome}</p>
-              </div>
-              <p className="mt-3 text-xl font-semibold tabular-nums text-expense">
-                {formatBRL(conta.saldo ?? 0)}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                fatura em aberto • vence dia {conta.diaVencimentoFatura}
-              </p>
-            </div>
+          {cartoes.map((conta) => (
+            <CartaoFaturaCard key={conta.id} cartao={conta} ano={year} mes={mesDaFatura} />
           ))}
         </div>
       </section>

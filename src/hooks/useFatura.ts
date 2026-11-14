@@ -1,11 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "@/lib/api-client";
+import { api, ErroApi } from "@/lib/api-client";
 
 export function useFatura(ano: number, cartaoId: string | undefined, mes: number) {
   return useQuery({
     queryKey: ["fatura", ano, cartaoId, mes],
     queryFn: () => api.fatura(ano, cartaoId!, mes),
     enabled: !!cartaoId,
+    // Erro de cliente (4xx) não passa sozinho: repetir só atrasaria a mensagem
+    // de erro. Falha de rede/servidor ainda ganha uma segunda chance.
+    retry: (tentativas, erro) =>
+      !(erro instanceof ErroApi && erro.status >= 400 && erro.status < 500) && tentativas < 2,
   });
 }
 

@@ -1167,7 +1167,7 @@ export const api = {
 
   // Fatura de cartão
   fatura: (ano: number, cartaoId: string, mes: number) =>
-    requisitar<FaturaOut>(`/anos/${ano}/cartoes/${cartaoId}/fatura?mes=${mes}`).then(paraFatura),
+    requisitar<FaturaOut>(`/anos/${ano}/cartoes/${cartaoId}/fatura/${mes}`).then(paraFatura),
   pagarFatura: (ano: number, cartaoId: string, mes: number, contaPagamentoId?: string) =>
     requisitar<LancamentoOut>(`/anos/${ano}/cartoes/${cartaoId}/fatura/${mes}/pagar`, {
       method: "POST",
