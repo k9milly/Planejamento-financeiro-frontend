@@ -1,52 +1,58 @@
-# Amethysgit fetchgit fetcht Finance
+# Planejamento Financeiro — Frontend
 
-Interface de planejamento financeiro pessoal, estilo dashboard/SaaS, integrada a um backend real (FastAPI).
+Interface web do **Planejamento Financeiro**, aplicação de controle financeiro pessoal que substitui uma planilha de Excel de 12 abas por um sistema com cálculos automatizados.
 
-- Tema: Dark Mode em tons de roxo escuro (Deep Purple/Dark Violet), com destaques em verde (entradas) e vermelho/rosa (saídas).
-- Estilo do layout: limpo, fluido e responsivo.
+Este repositório contém o **frontend**. O backend (API em FastAPI) está em:
+[k9milly/planejamento-financeiro-back](https://github.com/k9milly/planejamento-financeiro-back)
 
-Estrutura principal:
+**Stack:** React · TypeScript · TanStack Start · Tailwind CSS · shadcn/ui · React Query · Vitest · Bun
 
-1. **Header/Sidebar** — navegação entre Dashboard, Lançamentos, Tabela Dinâmica, Metas & Orçamentos, Configurações, e um filtro de período global (Mês/Ano).
-2. **Dashboard** — cards de KPI (Saldo Total, Entradas, Saídas, Taxa de Poupança), gráfico de Entradas vs Saídas ao longo dos meses e gráfico de Saídas por Categoria.
-3. **Lançamentos** — tabela estilo planilha (Data, Descrição, Categoria, Valor, Tipo, Forma de Pagamento) com busca, filtros e modal de inserção/edição.
-4. **Tabela Dinâmica** — Categorias x Meses para análise acumulada de gastos.
+---
 
-Componentes em React (TanStack Start) com Tailwind CSS e Lucide Icons; estado de servidor via React Query, consumindo a API real.
+## O que a interface oferece
 
-## Development
+- **Dashboard** com indicadores (saldo total, entradas, saídas e taxa de poupança), gráfico de entradas vs. saídas por mês e gráfico de saídas por categoria.
+- **Lançamentos** em tabela estilo planilha, com busca, filtros e modal para inserir e editar.
+- **Tabela dinâmica** cruzando categorias e meses, para ver os gastos acumulados.
+- **Metas e orçamentos** e **configurações**.
+- **Filtro global de período** (mês/ano) que vale para todas as telas.
+- Tema escuro em tons de roxo, layout responsivo.
 
-Este projeto usa [Bun](https://bun.sh).
+Todos os dados vêm da API real, consumida com React Query.
+
+## Como rodar
+
+Pré-requisito: [Bun](https://bun.sh) e o backend rodando (veja o README do repositório do back).
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
+git clone https://github.com/k9milly/Planejamento-financeiro-frontend.git
+cd Planejamento-financeiro-frontend
+cp .env.example .env
 bun install
 bun run dev
 ```
 
-## Testes
+A variável `VITE_API_URL` no `.env` aponta para a API. No desenvolvimento local o padrão é `http://localhost:8000`.
 
-Os testes usam [Vitest](https://vitest.dev) (ver `docs/adr/ADR-20` no repositório do back).
-Para rodar todos, uma vez:
+## Testes
 
 ```sh
 bun run test
 ```
 
-Use `bun run test`, **não** `bun test`: sem o `run`, o Bun usa o executor de testes dele, não o
-Vitest. (`npm test` também funciona.) A saída termina com algo como `Tests  63 passed (63)`. Se
-algum falhar, o nome do teste e o que era esperado aparecem em vermelho.
+Use `bun run test`, e não `bun test`: sem o `run`, o Bun usa o executor de testes dele em vez do Vitest.
 
-Dois tipos de teste hoje:
+## Estrutura
 
-- **Contrato com a API** (`src/lib/api-client.contrato.test.ts`): confere que cada endereço que o
-  `api-client` chama existe no backend. Compara com `src/lib/contrato/openapi.json`, uma cópia da
-  lista de rotas que o backend publica. Quando o backend mudar o contrato, baixe o arquivo de
-  novo (`https://planejamento-financeiro.fly.dev/openapi.json`), troque a cópia e rode os testes:
-  o que quebrou aparece na hora.
-- **Telas** (`src/components/finance/*.test.tsx`): desenham o componente num "navegador de
-  mentira" e conferem o que aparece. Cada um protege um defeito que já aconteceu.
+```
+src/
+  components/
+    finance/   componentes do domínio (cartões, faturas, metas, calendário de vencimentos)
+    ui/        componentes base (shadcn/ui)
+  hooks/       hooks de dados e de interface
+public/        ícones e manifest (PWA)
+```
 
-A configuração mora em `vitest.config.ts`, separada do `vite.config.ts` (que é gerenciado pela
-Lovable e não deve ser editado à mão).
+## Sobre o projeto
+
+Projeto pessoal, feito para uso próprio. A interface foi construída com apoio de ferramentas de geração de código e depois revisada e ajustada por mim para se integrar à API.
