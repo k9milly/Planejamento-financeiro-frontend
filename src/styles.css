@@ -36,6 +36,8 @@
   --color-income-soft: var(--income-soft);
   --color-expense: var(--expense);
   --color-expense-soft: var(--expense-soft);
+  --color-refund: var(--refund);
+  --color-refund-soft: var(--refund-soft);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-chart-1: var(--chart-1);
@@ -85,6 +87,9 @@
   --income-soft: oklch(0.78 0.18 155 / 15%);
   --expense: oklch(0.68 0.21 8);
   --expense-soft: oklch(0.68 0.21 8 / 15%);
+  /* Estorno (ADR-21): nem entrada (verde) nem saída (rosa) — azul-ciano. */
+  --refund: oklch(0.8 0.12 225);
+  --refund-soft: oklch(0.8 0.12 225 / 15%);
 
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 14%);

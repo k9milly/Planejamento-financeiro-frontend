@@ -52,6 +52,7 @@ import { Switch } from "@/components/ui/switch";
 const TIPOS: TipoLancamento[] = [
   "entrada",
   "saida",
+  "estorno",
   "guardado",
   "retirado",
   "rendimento",
@@ -184,6 +185,10 @@ function LancamentosPage() {
   );
 
   const ehSaida = form.tipo === "saida";
+  // Estorno (ADR-21): dinheiro que voltou de uma compra. Entra numa conta
+  // corrente (o saldo sobe) ou num cartão (a fatura cai) e abate o gasto de uma
+  // categoria. Não tem forma de pagamento, parcelamento nem caixinha.
+  const ehEstorno = form.tipo === "estorno";
   const ehTransferencia = form.tipo === "transferencia";
   const ehRendimentoOuPerda = form.tipo === "rendimento" || form.tipo === "perda";
   // Onde uma caixinha faz sentido (ADR-10, `mexe_na_reserva` no backend):
@@ -218,22 +223,35 @@ function LancamentosPage() {
   // Cartão só entra quando a saída é no crédito — nas demais combinações a
   // conta tem que ser corrente (mesma regra do domínio real, ver ADR-0002
   // do backend: crédito exige cartão, o resto exige conta corrente).
+  // Estorno é o único tipo que vale nas duas: no corrente o dinheiro volta, no
+  // cartão a dívida cai.
   const contasValidas = useMemo(
     () =>
       accounts.filter((a) =>
-        ehSaida && form.formaPagamento === "credito"
-          ? a.tipo === "cartao_credito"
-          : a.tipo === "corrente",
+        ehEstorno
+          ? true
+          : ehSaida && form.formaPagamento === "credito"
+            ? a.tipo === "cartao_credito"
+            : a.tipo === "corrente",
       ),
-    [accounts, ehSaida, form.formaPagamento],
+    [accounts, ehEstorno, ehSaida, form.formaPagamento],
   );
+  const contaDoForm = accounts.find((a) => a.id === form.contaId);
+  // O estorno num cartão abate a fatura do mês da DATA do estorno.
+  const mesDaFaturaAbatida = Number(form.data.slice(5, 7));
 
   // Se trocar tipo/forma de pagamento deixar a conta escolhida inválida
   // (ex.: estava um cartão selecionado e a forma virou "pix"), realinha
   // sozinho para a primeira conta que ainda faz sentido.
   useEffect(() => {
     if (!contasValidas.some((a) => a.id === form.contaId)) {
-      setForm((f) => ({ ...f, contaId: contasValidas[0]?.id ?? "" }));
+      // Devolve o MESMO estado quando a conta não muda. Enquanto as contas
+      // carregam, a lista é vazia e `contaId` já é "": sem isto, cada render
+      // criava um estado novo, que rodava este efeito de novo, sem fim.
+      setForm((f) => {
+        const contaId = contasValidas[0]?.id ?? "";
+        return f.contaId === contaId ? f : { ...f, contaId };
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contasValidas]);
@@ -293,7 +311,12 @@ function LancamentosPage() {
       valor: String(tx.valor),
       tipo: tx.tipo,
       contaId: tx.contaId,
-      categoriaId: tx.categoriaId ?? categorias[0]?.id ?? "",
+      // Estorno sem categoria (a API aceita) não ganha uma categoria "de
+      // brinde" ao ser editado: o usuário escolhe de propósito.
+      categoriaId:
+        tx.tipo === "estorno"
+          ? (tx.categoriaId ?? "")
+          : (tx.categoriaId ?? categorias[0]?.id ?? ""),
       formaPagamento: tx.formaPagamento ?? "debito",
       contaDestinoId: tx.contaDestinoId ?? "",
       destino: tx.destino ?? "conta",
@@ -320,6 +343,12 @@ function LancamentosPage() {
       toast.error("Informe descrição, valor e conta válidos.");
       return;
     }
+    // A API aceita estorno sem categoria, mas a tela pede: sem ela o valor não
+    // sai do gasto de categoria nenhuma e o relatório não fecha.
+    if (ehEstorno && !form.categoriaId) {
+      toast.error("Escolha a categoria do estorno: é do gasto dela que o valor sai.");
+      return;
+    }
     if (ehTransferencia && !form.contaDestinoId) {
       toast.error("Escolha a conta de destino da transferência.");
       return;
@@ -339,6 +368,8 @@ function LancamentosPage() {
       tipo: form.tipo,
       contaId: form.contaId,
       ...(ehSaida ? { categoriaId: form.categoriaId, formaPagamento: form.formaPagamento } : {}),
+      // Sem forma de pagamento: o backend recusa (422) num estorno.
+      ...(ehEstorno ? { categoriaId: form.categoriaId } : {}),
       ...(ehTransferencia ? { contaDestinoId: form.contaDestinoId } : {}),
       ...(ehRendimentoOuPerda ? { destino: form.destino } : {}),
       ...(mexeNaReserva && form.caixinhaId ? { caixinhaId: form.caixinhaId } : {}),
@@ -526,7 +557,9 @@ function LancamentosPage() {
                       ? "text-income"
                       : t.tipo === "saida" || t.tipo === "perda"
                         ? "text-expense"
-                        : ""
+                        : t.tipo === "estorno"
+                          ? "text-refund"
+                          : ""
                   }`}
                 >
                   {formatBRL(t.valor)}
@@ -538,7 +571,9 @@ function LancamentosPage() {
                         ? "bg-income-soft text-income"
                         : t.tipo === "saida"
                           ? "bg-expense-soft text-expense"
-                          : "bg-surface-2 text-muted-foreground"
+                          : t.tipo === "estorno"
+                            ? "bg-refund-soft text-refund"
+                            : "bg-surface-2 text-muted-foreground"
                     }`}
                   >
                     {ROTULO_TIPO_LANCAMENTO[t.tipo]}
@@ -611,6 +646,12 @@ function LancamentosPage() {
               · <span className="text-income">{formatBRL(resumo.entradas)}</span> em entradas
             </>
           )}
+          {resumo.estornos > 0 && (
+            <>
+              {" "}
+              · <span className="text-refund">{formatBRL(resumo.estornos)}</span> em estornos
+            </>
+          )}
         </p>
       )}
 
@@ -673,7 +714,18 @@ function LancamentosPage() {
                 id="tp"
                 className={selectCls}
                 value={form.tipo}
-                onChange={(e) => setForm({ ...form, tipo: e.target.value as TipoLancamento })}
+                onChange={(e) => {
+                  const tipo = e.target.value as TipoLancamento;
+                  // Estorno pede a categoria de propósito (é do gasto dela que o
+                  // valor sai): começa sem nenhuma, em vez de herdar a primeira
+                  // da lista e abater do gasto errado sem ninguém notar.
+                  setForm((f) => ({
+                    ...f,
+                    tipo,
+                    categoriaId:
+                      tipo === "estorno" ? "" : f.categoriaId || (categorias[0]?.id ?? ""),
+                  }));
+                }}
               >
                 {TIPOS.map((t) => (
                   <option key={t} value={t}>
@@ -801,19 +853,47 @@ function LancamentosPage() {
             )}
 
             <div className="grid gap-2">
-              <Label htmlFor="conta">Conta</Label>
+              <Label htmlFor="conta">{ehEstorno ? "Onde o estorno entra" : "Conta"}</Label>
               <select
                 id="conta"
                 className={selectCls}
                 value={form.contaId}
                 onChange={(e) => setForm({ ...form, contaId: e.target.value })}
               >
-                {contasValidas.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.nome}
-                  </option>
-                ))}
+                {ehEstorno ? (
+                  <>
+                    <optgroup label="Contas">
+                      {contasValidas
+                        .filter((a) => a.tipo === "corrente")
+                        .map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.nome}
+                          </option>
+                        ))}
+                    </optgroup>
+                    <optgroup label="Cartões de crédito">
+                      {contasValidas
+                        .filter((a) => a.tipo === "cartao_credito")
+                        .map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.nome}
+                          </option>
+                        ))}
+                    </optgroup>
+                  </>
+                ) : (
+                  contasValidas.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.nome}
+                    </option>
+                  ))
+                )}
               </select>
+              {ehEstorno && contaDoForm?.tipo === "cartao_credito" && mesDaFaturaAbatida >= 1 && (
+                <p className="text-xs text-muted-foreground">
+                  Abate da fatura de {MONTHS[mesDaFaturaAbatida - 1]?.toLowerCase()}
+                </p>
+              )}
             </div>
 
             {ehTransferencia && (
@@ -873,7 +953,7 @@ function LancamentosPage() {
               </div>
             )}
 
-            {ehSaida && (
+            {(ehSaida || ehEstorno) && (
               <div className="grid gap-2 sm:col-span-2">
                 <Label htmlFor="cat">Categoria</Label>
                 <select
@@ -882,12 +962,18 @@ function LancamentosPage() {
                   value={form.categoriaId}
                   onChange={(e) => setForm({ ...form, categoriaId: e.target.value })}
                 >
+                  {ehEstorno && <option value="">Selecione</option>}
                   {categorias.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.nome}
                     </option>
                   ))}
                 </select>
+                {ehEstorno && (
+                  <p className="text-xs text-muted-foreground">
+                    O valor sai do gasto desta categoria.
+                  </p>
+                )}
               </div>
             )}
           </div>

@@ -7,8 +7,15 @@ import { usePeriod } from "@/components/finance/period-context";
 import { useCategorias } from "@/hooks/useCategorias";
 import { useContas } from "@/hooks/useContas";
 import { useConfirmarImportacao, usePreviaImportacao } from "@/hooks/useImportacao";
-import type { FormatoImportacao, TransacaoPrevia } from "@/lib/api-client";
-import { formatBRL, formatDate } from "@/lib/finance-data";
+import type { FormatoImportacao, TipoImportavel } from "@/lib/api-client";
+import { formatBRL, formatDate, ROTULO_TIPO_LANCAMENTO } from "@/lib/finance-data";
+import {
+  paraLinha,
+  paraTransacaoConfirmar,
+  temCategoria,
+  TIPOS_DA_PREVIA,
+  type LinhaConferencia,
+} from "@/lib/importacao-conferencia";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -42,28 +49,6 @@ const FORMATOS: { valor: FormatoImportacao; rotulo: string }[] = [
   { valor: "ofx", rotulo: "OFX" },
   { valor: "pdf", rotulo: "PDF" },
 ];
-
-/** Estado de uma linha da prévia dentro da tela de conferência — os campos
- * que a pessoa pode ajustar antes de confirmar, por cima do que a API já
- * sugeriu (ADR-08, seção 13 da especificação técnica). */
-type LinhaConferencia = TransacaoPrevia & {
-  marcada: boolean;
-  categoriaId: string;
-  lembrarCategoria: boolean;
-};
-
-function paraLinha(t: TransacaoPrevia): LinhaConferencia {
-  return {
-    ...t,
-    // "possível repetido" é opt-in pra não duplicar por engano; o resto do
-    // lote vem marcado, já que importar o extrato inteiro é o caso comum.
-    // "fora do ano" nunca pode ir — uma linha assim derruba a confirmação
-    // inteira (ver `especificacao-tecnica-funcional.md`, seção 13).
-    marcada: !t.possivelRepetido && !t.foraDoAno,
-    categoriaId: t.categoriaSugeridaId ?? "",
-    lembrarCategoria: false,
-  };
-}
 
 function ImportacaoPage() {
   const { year } = usePeriod();
@@ -143,19 +128,7 @@ function ImportacaoPage() {
       return;
     }
     confirmar
-      .mutateAsync(
-        paraEnviar.map((l) => ({
-          fitid: l.fitid,
-          data: l.data,
-          valor: l.valor,
-          tipo: l.tipoSugerido,
-          contaId,
-          ...(l.tipoSugerido === "saida" && l.categoriaId ? { categoriaId: l.categoriaId } : {}),
-          ...(l.formaPagamentoSugerida ? { formaPagamento: l.formaPagamentoSugerida } : {}),
-          ...(l.lembrarCategoria && l.categoriaId ? { aprenderPadrao: l.descricao } : {}),
-          descricao: l.descricao,
-        })),
-      )
+      .mutateAsync(paraEnviar.map((l) => paraTransacaoConfirmar(l, contaId)))
       .then((resultado) => {
         toast.success(
           `${resultado.importadas} lançamento(s) importado(s)` +
@@ -358,16 +331,35 @@ function ImportacaoPage() {
                     </td>
                     <td
                       className={`border-b border-border px-3 py-2.5 text-right tabular-nums ${
-                        l.tipoSugerido === "entrada" ? "text-income" : "text-expense"
+                        l.tipo === "entrada"
+                          ? "text-income"
+                          : l.tipo === "estorno"
+                            ? "text-refund"
+                            : "text-expense"
                       }`}
                     >
                       {formatBRL(l.valor)}
                     </td>
-                    <td className="border-b border-border px-3 py-2.5 text-muted-foreground">
-                      {l.tipoSugerido === "entrada" ? "Entrada" : "Saída"}
+                    <td className="border-b border-border px-3 py-2.5">
+                      {/* Extrato de conta chega como "entrada": o banco não distingue
+                          estorno de depósito, então a pessoa troca aqui (ADR-21). */}
+                      <select
+                        className={selectCls}
+                        aria-label={`Tipo de ${l.descricao}`}
+                        value={l.tipo}
+                        onChange={(e) =>
+                          alterarLinha(l.fitid, { tipo: e.target.value as TipoImportavel })
+                        }
+                      >
+                        {TIPOS_DA_PREVIA.map((t) => (
+                          <option key={t} value={t}>
+                            {ROTULO_TIPO_LANCAMENTO[t]}
+                          </option>
+                        ))}
+                      </select>
                     </td>
                     <td className="border-b border-border px-3 py-2.5">
-                      {l.tipoSugerido === "saida" ? (
+                      {temCategoria(l.tipo) ? (
                         <div className="flex items-center gap-2">
                           <select
                             className={selectCls}
@@ -381,7 +373,7 @@ function ImportacaoPage() {
                               </option>
                             ))}
                           </select>
-                          {l.categoriaId && (
+                          {l.tipo === "saida" && l.categoriaId && (
                             <label
                               className="flex items-center gap-1 text-xs text-muted-foreground"
                               title="Grava uma regra: da próxima vez, uma descrição parecida já sugere esta categoria."

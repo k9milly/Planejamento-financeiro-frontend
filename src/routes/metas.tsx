@@ -33,7 +33,7 @@ function Bar({ percent, tone }: { percent: number; tone: "income" | "expense" })
     <div className="h-2 w-full overflow-hidden rounded-full bg-surface-2">
       <div
         className={`h-full rounded-full ${bg}`}
-        style={{ width: `${Math.min(percent, 100)}%` }}
+        style={{ width: `${Math.max(0, Math.min(percent, 100))}%` }}
       />
     </div>
   );

@@ -291,6 +291,7 @@ function ContasSection() {
             cartao={cartao}
             ano={year}
             mes={mes}
+            contas={contas ?? []}
             onEditar={() => openEdit(cartao)}
             onExcluir={() => setConfirmando(cartao)}
             onPagar={() => setPagando(cartao)}

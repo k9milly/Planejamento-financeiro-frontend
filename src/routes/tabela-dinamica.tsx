@@ -41,10 +41,12 @@ function PivotPage() {
         (m) => m.gastosPorCategoria.find((g) => g.categoria === categoria)?.total ?? 0,
       );
       const total = values.reduce((a, b) => a + b, 0);
-      const active = values.filter((v) => v > 0).length;
+      // Estorno (ADR-21) pode deixar um mês de categoria negativo: ele conta como
+      // mês com movimento e aparece com o sinal, nunca arredondado para zero.
+      const active = values.filter((v) => v !== 0).length;
       return { category: categoria, values, total, average: active ? total / active : 0 };
     })
-    .filter((r) => r.total > 0);
+    .filter((r) => r.values.some((v) => v !== 0));
 
   const columnTotals = MONTHS.map((_, i) => rows.reduce((a, r) => a + (r.values[i] ?? 0), 0));
   const grandTotal = rows.reduce((a, r) => a + r.total, 0);
@@ -94,7 +96,7 @@ function PivotPage() {
                         : undefined
                     }
                   >
-                    {v > 0 ? formatBRL(v) : "—"}
+                    {v !== 0 ? formatBRL(v) : "—"}
                   </td>
                 ))}
                 <td className="border-b border-l border-border px-4 py-3 text-right font-semibold tabular-nums">
@@ -118,7 +120,7 @@ function PivotPage() {
               </td>
               {columnTotals.map((v, i) => (
                 <td key={i} className="px-3 py-3 text-right tabular-nums">
-                  {v > 0 ? formatBRL(v) : "—"}
+                  {v !== 0 ? formatBRL(v) : "—"}
                 </td>
               ))}
               <td className="border-l border-border px-4 py-3 text-right tabular-nums">

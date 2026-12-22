@@ -183,10 +183,15 @@ describe("resumirSelecao", () => {
       l("transferencia", 500),
       l("guardado", 50),
     ]);
-    expect(resumo).toEqual({ quantidade: 5, saidas: 340, entradas: 1000 });
+    expect(resumo).toEqual({ quantidade: 5, saidas: 340, entradas: 1000, estornos: 0 });
+  });
+
+  it("estorno aparece à parte: não é entrada e não some dentro das saídas", () => {
+    const resumo = resumirSelecao([l("saida", 100), l("estorno", 30), l("estorno", 20)]);
+    expect(resumo).toEqual({ quantidade: 3, saidas: 100, entradas: 0, estornos: 50 });
   });
 
   it("seleção vazia", () => {
-    expect(resumirSelecao([])).toEqual({ quantidade: 0, saidas: 0, entradas: 0 });
+    expect(resumirSelecao([])).toEqual({ quantidade: 0, saidas: 0, entradas: 0, estornos: 0 });
   });
 });
