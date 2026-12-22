@@ -1,8 +1,13 @@
+import { useEffect } from "react";
 import { Toaster as Sonner } from "sonner";
+import { protegerToasterNoToque } from "@/lib/toast-toque";
 
 type ToasterProps = React.ComponentProps<typeof Sonner>;
 
 const Toaster = ({ ...props }: ToasterProps) => {
+  // No celular a pausa do Sonner pode travar ligada e a mensagem não some (seção 29).
+  useEffect(() => protegerToasterNoToque(), []);
+
   return (
     <Sonner
       className="toaster group"

@@ -9,7 +9,10 @@
  *     fora: o Sonner põe `data-expanded="true"` em cada mensagem.
  *  2. `interacting` — um ponteiro (dedo ou mouse) está pressionado numa
  *     mensagem: do `pointerdown` ao `pointerup` na lista (`<ol data-sonner-toaster>`).
- *     É estado interno, sem atributo; o jeito é escutar os mesmos eventos.
+ *     É estado interno, sem atributo; o jeito é escutar os mesmos eventos. O
+ *     Sonner só escuta o `pointerup`; a barra escuta também `pointercancel` e
+ *     `lostpointercapture`, e `toast-toque.ts` faz o Sonner enxergar os dois
+ *     como `pointerup` (senão a pausa dele trava no celular).
  *  3. aba escondida (`document.hidden`).
  *
  * Uma animação CSS simples não serve: ela não sabe de nada disso e chegaria a
@@ -102,10 +105,16 @@ export function acompanharToast(opcoes: {
     sincronizar();
   };
 
+  // `pointercancel` e `lostpointercapture` também encerram o toque (seção 29): o
+  // navegador manda estes, e não `pointerup`, quando toma o toque para rolar a
+  // tela. Sem eles a barra ficaria parada para sempre, ainda que o tempo da
+  // mensagem já tivesse sido liberado (ver `toast-toque.ts`).
+  const eventosQueSoltam = ["pointerup", "pointercancel", "lostpointercapture"] as const;
+
   const observador = new MutationObserver(sincronizar);
   observador.observe(toast, { attributes: true, attributeFilter: ["data-expanded"] });
   lista?.addEventListener("pointerdown", aoPressionar);
-  lista?.addEventListener("pointerup", aoSoltar);
+  for (const tipo of eventosQueSoltam) lista?.addEventListener(tipo, aoSoltar);
   document.addEventListener("visibilitychange", sincronizar);
 
   sincronizar();
@@ -114,7 +123,7 @@ export function acompanharToast(opcoes: {
     cancelarQuadro();
     observador.disconnect();
     lista?.removeEventListener("pointerdown", aoPressionar);
-    lista?.removeEventListener("pointerup", aoSoltar);
+    for (const tipo of eventosQueSoltam) lista?.removeEventListener(tipo, aoSoltar);
     document.removeEventListener("visibilitychange", sincronizar);
   };
 }
