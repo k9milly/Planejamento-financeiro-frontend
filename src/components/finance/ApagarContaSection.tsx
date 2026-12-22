@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { UserX } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { ConfirmarExclusao } from "@/components/finance/ConfirmarExclusao";
 import { useApagarConta } from "@/hooks/useEspacos";
 import { Button } from "@/components/ui/button";

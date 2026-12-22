@@ -1,5 +1,5 @@
 import { Layers } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { useTrocarEspaco } from "@/hooks/useEspacos";
 import type { Usuario } from "@/lib/api-client";
 import { sessao } from "@/lib/sessao";

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Pencil, Plus, Trash2, Wallet } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { AppShell } from "@/components/finance/AppShell";
 import { ApagarContaSection } from "@/components/finance/ApagarContaSection";
 import { CartaoLinha } from "@/components/finance/CartaoLinha";

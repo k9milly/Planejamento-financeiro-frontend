@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Plus, Target, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { ConfirmarExclusao } from "@/components/finance/ConfirmarExclusao";
 import { usePeriod } from "@/components/finance/period-context";
 import {

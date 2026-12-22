@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { ArrowLeftRight, PiggyBank, Pencil, Plus, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { AppShell } from "@/components/finance/AppShell";
 import { ConfirmarExclusao } from "@/components/finance/ConfirmarExclusao";
 import { usePeriod } from "@/components/finance/period-context";

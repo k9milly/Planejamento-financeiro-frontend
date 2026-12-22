@@ -136,3 +136,41 @@
 @utility brand-gradient {
   background-image: var(--gradient-primary);
 }
+
+/*
+ * Barra de tempo dos toasts (src/lib/toast.tsx). `--barra-toast-fracao` vai de
+ * 1 a 0 e é escrito pelo `acompanharToast` (src/lib/toast-tempo.ts), que pausa
+ * a barra junto com o tempo da mensagem. A cor vem do tipo (`data-type` é do
+ * Sonner): verde no sucesso, vermelha no erro, neutra no resto.
+ */
+.barra-toast {
+  --barra-toast-cor: var(--muted-foreground);
+  position: absolute;
+  top: 0;
+  left: 10px;
+  right: 10px;
+  height: 3px;
+  border-radius: 0 0 3px 3px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.barra-toast::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--barra-toast-cor);
+  transform: scaleX(var(--barra-toast-fracao, 1));
+  transform-origin: left;
+}
+[data-sonner-toast][data-type="success"] .barra-toast {
+  --barra-toast-cor: var(--income);
+}
+[data-sonner-toast][data-type="error"] .barra-toast {
+  --barra-toast-cor: var(--expense);
+}
+/* Quem pede menos movimento não vê a barra animada; a duração não muda. */
+@media (prefers-reduced-motion: reduce) {
+  .barra-toast {
+    display: none;
+  }
+}
