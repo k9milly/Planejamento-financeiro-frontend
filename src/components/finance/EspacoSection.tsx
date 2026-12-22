@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Download, Trash2, Users } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { ConfirmarExclusao } from "@/components/finance/ConfirmarExclusao";
 import {
   useExportarEspaco,

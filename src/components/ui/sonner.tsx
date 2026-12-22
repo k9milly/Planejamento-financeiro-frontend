@@ -6,7 +6,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       className="toaster group"
-      duration={4000}
+      // Só vale para mensagem que não passe por `@/lib/toast`. A duração de verdade
+      // é por tipo (2,5 s sucesso/info, 5 s erro/aviso) e mora em `@/lib/toast`.
+      duration={5000}
       closeButton
       toastOptions={{
         classNames: {

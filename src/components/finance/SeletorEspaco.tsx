@@ -1,4 +1,4 @@
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { useTrocarEspaco } from "@/hooks/useEspacos";
 import { useUsuario } from "@/hooks/useUsuario";
 
