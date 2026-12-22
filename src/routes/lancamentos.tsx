@@ -4,7 +4,9 @@ import { Layers, Minus, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { AppShell } from "@/components/finance/AppShell";
 import { ConfirmarExclusao } from "@/components/finance/ConfirmarExclusao";
+import { CamposDeFiltros, PainelDeFiltros } from "@/components/finance/FiltrosDeLancamentos";
 import { usePeriod } from "@/components/finance/period-context";
+import { useAtraso } from "@/hooks/useAtraso";
 import { useCaixinhas } from "@/hooks/useCaixinhas";
 import { useCategorias } from "@/hooks/useCategorias";
 import { useContas } from "@/hooks/useContas";
@@ -28,6 +30,13 @@ import {
   type Lancamento,
   type TipoLancamento,
 } from "@/lib/finance-data";
+import {
+  FILTROS_VAZIOS,
+  intervaloDeValor,
+  paraFiltrosDaApi,
+  resumirSelecao,
+  type FiltrosDaTela,
+} from "@/lib/filtros-lancamentos";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -136,16 +145,27 @@ function LancamentosPage() {
   const { data: categorias = [], isLoading: carregandoCategorias } = useCategorias();
 
   const [query, setQuery] = useState("");
-  const [categoriaFiltro, setCategoriaFiltro] = useState("todas");
-  const [tipoFiltro, setTipoFiltro] = useState<"todos" | TipoLancamento>(tipoDaUrl ?? "todos");
+  const [filtros, setFiltros] = useState<FiltrosDaTela>(() => ({
+    ...FILTROS_VAZIOS,
+    tipo: tipoDaUrl ?? "todos",
+  }));
+  const mudarFiltros = (parcial: Partial<FiltrosDaTela>) =>
+    setFiltros((f) => ({ ...f, ...parcial }));
 
-  // Categoria/tipo filtram no servidor (menos dado trafegado); busca por
-  // texto livre continua no cliente — a API não tem busca por texto.
-  const { data: lancamentos = [], isLoading: carregandoLancamentos } = useLancamentos(year, {
-    ...(month !== 0 ? { mes: month } : {}),
-    ...(categoriaFiltro !== "todas" ? { categoriaId: categoriaFiltro } : {}),
-    ...(tipoFiltro !== "todos" ? { tipo: tipoFiltro } : {}),
-  });
+  // Categoria, tipo, forma de pagamento, conta, parceladas e faixa de valor
+  // filtram no servidor (menos dado trafegado); busca por texto livre continua
+  // no cliente — a API não tem busca por texto (seção 23 da spec). O valor é
+  // digitado, então só consulta depois de uma pausa na digitação.
+  const valorMin = useAtraso(filtros.valorMin, 400);
+  const valorMax = useAtraso(filtros.valorMax, 400);
+  const filtrosAplicados: FiltrosDaTela = { ...filtros, valorMin, valorMax };
+  const intervalo = intervaloDeValor(filtrosAplicados);
+  const { data: lancamentos = [], isLoading: carregandoLancamentos } = useLancamentos(
+    year,
+    paraFiltrosDaApi(filtrosAplicados, month),
+    // Mínimo maior que o máximo o servidor recusa (422): avisa na tela e nem consulta.
+    { habilitado: !intervalo.erro },
+  );
   const criar = useCriarLancamento(year);
   const atualizar = useAtualizarLancamento(year);
   const excluirMutacao = useExcluirLancamento(year);
@@ -231,9 +251,13 @@ function LancamentosPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mexeNaReserva, caixinhasDaConta, carregandoCaixinhas]);
 
+  // Com o intervalo de valor inválido a consulta fica desligada, mas o React
+  // Query ainda guarda a lista de antes (a mesma consulta, sem filtro de valor):
+  // não mostra essa lista com um aviso por cima, que pareceria resultado.
+  const visiveis = intervalo.erro ? [] : lancamentos;
   const rows = useMemo(
     () =>
-      [...lancamentos]
+      [...visiveis]
         .filter((t) =>
           query
             ? `${t.descricao} ${categoriaPorId(t.categoriaId)?.nome ?? ""}`
@@ -243,17 +267,15 @@ function LancamentosPage() {
         )
         .sort((a, b) => b.data.localeCompare(a.data)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lancamentos, query],
+    [visiveis, query],
   );
 
   // Simplificação (ver ADR-01/api-client.ts): só entrada/saída entram nesse
   // rótulo de conferência local — guardado, retirado, rendimento, perda e
   // transferência têm efeitos que dependem de conta/destino, e os totais
   // autoritativos (KPIs) já vêm prontos de `useResumo` nas outras telas.
-  const total = rows.reduce(
-    (a, t) => a + (t.tipo === "entrada" ? t.valor : t.tipo === "saida" ? -t.valor : 0),
-    0,
-  );
+  // Vale para a seleção atual (filtros e busca), não para o mês inteiro.
+  const resumo = resumirSelecao(rows);
 
   function openNew() {
     setEditing(null);
@@ -446,32 +468,25 @@ function LancamentosPage() {
               className="bg-surface-2 pl-9"
             />
           </div>
-          <select
-            aria-label="Categoria"
-            className={selectCls}
-            value={categoriaFiltro}
-            onChange={(e) => setCategoriaFiltro(e.target.value)}
-          >
-            <option value="todas">Todas as categorias</option>
-            {categorias.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.nome}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Tipo"
-            className={selectCls}
-            value={tipoFiltro}
-            onChange={(e) => setTipoFiltro(e.target.value as "todos" | TipoLancamento)}
-          >
-            <option value="todos">Todos os tipos</option>
-            {TIPOS.map((t) => (
-              <option key={t} value={t}>
-                {ROTULO_TIPO_LANCAMENTO[t]}
-              </option>
-            ))}
-          </select>
+          {/* Celular (abaixo de `sm`): os filtros vão para um painel. */}
+          <PainelDeFiltros
+            filtros={filtros}
+            aoMudar={mudarFiltros}
+            aoLimpar={() => setFiltros(FILTROS_VAZIOS)}
+            categorias={categorias}
+            contas={accounts}
+          />
+          {/* Do `sm` para cima: os filtros ficam na barra. `contents` deixa cada
+              controle entrar direto na linha. */}
+          <div className="hidden sm:contents">
+            <CamposDeFiltros
+              modo="linha"
+              filtros={filtros}
+              aoMudar={mudarFiltros}
+              categorias={categorias}
+              contas={accounts}
+            />
+          </div>
         </div>
       </div>
 
@@ -575,7 +590,9 @@ function LancamentosPage() {
             {!carregandoLancamentos && rows.length === 0 && (
               <tr>
                 <td colSpan={8} className="px-4 py-10 text-center text-muted-foreground">
-                  Nenhum lançamento encontrado para os filtros selecionados.
+                  {intervalo.erro
+                    ? "Corrija o valor mínimo e o máximo para ver os lançamentos."
+                    : "Nenhum lançamento encontrado para os filtros selecionados."}
                 </td>
               </tr>
             )}
@@ -583,10 +600,19 @@ function LancamentosPage() {
         </table>
       </div>
 
-      <p className="mt-3 text-sm text-muted-foreground">
-        {rows.length} lançamentos • Saldo filtrado (entradas − saídas):{" "}
-        <span className={total >= 0 ? "text-income" : "text-expense"}>{formatBRL(total)}</span>
-      </p>
+      {/* Vale para a seleção atual (filtros e busca), não para o mês inteiro. */}
+      {!intervalo.erro && (
+        <p className="mt-3 text-sm text-muted-foreground">
+          {resumo.quantidade === 1 ? "1 lançamento" : `${resumo.quantidade} lançamentos`} ·{" "}
+          <span className="text-expense">{formatBRL(resumo.saidas)}</span> em saídas
+          {resumo.entradas > 0 && (
+            <>
+              {" "}
+              · <span className="text-income">{formatBRL(resumo.entradas)}</span> em entradas
+            </>
+          )}
+        </p>
+      )}
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="bg-card">

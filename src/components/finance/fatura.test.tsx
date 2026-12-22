@@ -36,6 +36,7 @@ function fatura(extra: Partial<Fatura> = {}): Fatura {
     ano: 2026,
     mes: 11,
     valorEmAberto: 30,
+    totalComprometido: 30,
     situacao: "pendente",
     lancamentoId: null,
     diaVencimento: 10,
@@ -128,6 +129,24 @@ describe("CartaoFaturaCard (Dashboard)", () => {
     expect(screen.getByText(/fatura de novembro/)).toBeTruthy();
     expect(screen.getByText(/pendente/)).toBeTruthy();
     expect(screen.getByText(/vence dia 10/)).toBeTruthy();
+  });
+
+  it("com parcelas futuras, mostra o total comprometido ao lado da fatura", async () => {
+    vi.spyOn(api, "fatura").mockResolvedValue(fatura({ totalComprometido: 150 }));
+    renderizar(<CartaoFaturaCard cartao={cartao} ano={2026} mes={11} />);
+
+    await screen.findByText(/R\$\s30,00/);
+    const linha = screen.getByText(/Total comprometido/);
+    expect(linha.textContent).toMatch(/R\$\s150,00/);
+    expect(linha.textContent).toMatch(/inclui parcelas futuras/);
+  });
+
+  it("sem parcelas futuras, não repete o valor: a linha some", async () => {
+    vi.spyOn(api, "fatura").mockResolvedValue(fatura({ totalComprometido: 30 }));
+    renderizar(<CartaoFaturaCard cartao={cartao} ano={2026} mes={11} />);
+
+    await screen.findByText(/R\$\s30,00/);
+    expect(screen.queryByText(/Total comprometido/)).toBeNull();
   });
 
   it("quando a fatura falha, não mostra valor nenhum", async () => {

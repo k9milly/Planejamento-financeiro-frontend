@@ -213,3 +213,26 @@ export const ROTULO_FORMA_PAGAMENTO: Record<FormaPagamento, string> = {
   pix: "Pix",
   dinheiro: "Dinheiro",
 };
+
+/**
+ * Opções do filtro "Forma de pagamento" da lista de lançamentos (seção 23 da
+ * spec): as quatro formas, mais `nao_informado` — a saída cuja forma está em
+ * branco (chega assim de extrato importado). É um filtro, **não** uma forma
+ * que se possa gravar, por isso fica fora de `FormaPagamento`. E fica separado
+ * de "Débito" (decisão da Kamilly), mesmo que o saldo trate o branco como débito.
+ */
+export type FormaPagamentoFiltro = FormaPagamento | "nao_informado";
+
+/** Na ordem em que aparecem no seletor (depois de "Todas"). */
+export const OPCOES_FORMA_PAGAMENTO_FILTRO: FormaPagamentoFiltro[] = [
+  "pix",
+  "credito",
+  "debito",
+  "dinheiro",
+  "nao_informado",
+];
+
+export const ROTULO_FORMA_PAGAMENTO_FILTRO: Record<FormaPagamentoFiltro, string> = {
+  ...ROTULO_FORMA_PAGAMENTO,
+  nao_informado: "Não informado",
+};

@@ -45,6 +45,14 @@ export function CartaoFaturaCard({
             fatura de {nomeDoMes} • {fatura.situacao === "pago" ? "paga" : "pendente"} • vence dia{" "}
             {cartao.diaVencimentoFatura}
           </p>
+          {/* Só aparece quando há parcela futura: senão repetiria o valor de cima. */}
+          {fatura.totalComprometido > fatura.valorEmAberto && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              Total comprometido:{" "}
+              <span className="tabular-nums">{formatBRL(fatura.totalComprometido)}</span> (inclui
+              parcelas futuras)
+            </p>
+          )}
         </>
       ) : isError ? (
         <>

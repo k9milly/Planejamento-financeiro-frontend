@@ -1,18 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "@/lib/api-client";
-import type { Lancamento, TipoLancamento } from "@/lib/finance-data";
+import { api, type FiltrosDeLancamentosApi } from "@/lib/api-client";
+import type { Lancamento } from "@/lib/finance-data";
 
-export interface FiltrosLancamentos {
-  mes?: number;
-  tipo?: TipoLancamento;
-  categoriaId?: string;
-  contaId?: string;
-}
+export type FiltrosLancamentos = FiltrosDeLancamentosApi;
 
-export function useLancamentos(ano: number, filtros?: FiltrosLancamentos) {
+/**
+ * `habilitado: false` não consulta o servidor — usado quando o filtro está
+ * inválido (valor mínimo maior que o máximo), que o servidor recusaria (422).
+ */
+export function useLancamentos(
+  ano: number,
+  filtros?: FiltrosLancamentos,
+  { habilitado = true }: { habilitado?: boolean } = {},
+) {
   return useQuery({
     queryKey: ["lancamentos", ano, filtros ?? {}],
     queryFn: () => api.listarLancamentos(ano, filtros),
+    enabled: habilitado,
   });
 }
 

@@ -30,6 +30,7 @@ import type {
   Desejo,
   DestinoRendimento,
   FormaPagamento,
+  FormaPagamentoFiltro,
   GastoFixo,
   Importancia,
   Lancamento,
@@ -462,6 +463,28 @@ const paraResumoAno = (out: ResumoAnoOut): ResumoAno => ({
 });
 
 // --------------------------------------------------------------------------- //
+// Filtros da lista de lançamentos (seção 23 da spec)
+// --------------------------------------------------------------------------- //
+
+/**
+ * Filtros de `GET /anos/{ano}/lancamentos`, todos opcionais e combinados com
+ * "e". São feitos **no servidor**; só a busca por texto fica no cliente.
+ */
+export interface FiltrosDeLancamentosApi {
+  mes?: number;
+  tipo?: TipoLancamento;
+  categoriaId?: string;
+  contaId?: string;
+  /** Sempre restringe a saídas; com outro `tipo` o servidor responde 422. */
+  formaPagamento?: FormaPagamentoFiltro;
+  /** `true` = só parcelas (do botão Parcelar ou importadas de fatura). */
+  parcelado?: boolean;
+  /** Inclusivos. `valorMin` maior que `valorMax` o servidor recusa (422). */
+  valorMin?: number;
+  valorMax?: number;
+}
+
+// --------------------------------------------------------------------------- //
 // Fatura de cartão
 // --------------------------------------------------------------------------- //
 
@@ -470,6 +493,8 @@ export interface Fatura {
   ano: number;
   mes: number;
   valorEmAberto: number;
+  /** Fatura do mês + parcelas futuras já contratadas (spec, seção 24). */
+  totalComprometido: number;
   situacao: "pendente" | "pago";
   lancamentoId: string | null;
   diaVencimento: number;
@@ -480,6 +505,7 @@ interface FaturaOut {
   ano: number;
   mes: number;
   valor_em_aberto: string;
+  total_comprometido: string;
   situacao: "pendente" | "pago";
   lancamento_id: number | null;
   dia_vencimento: number;
@@ -490,6 +516,7 @@ const paraFatura = (out: FaturaOut): Fatura => ({
   ano: out.ano,
   mes: out.mes,
   valorEmAberto: n(out.valor_em_aberto),
+  totalComprometido: n(out.total_comprometido),
   situacao: out.situacao,
   lancamentoId: out.lancamento_id != null ? String(out.lancamento_id) : null,
   diaVencimento: out.dia_vencimento,
@@ -1079,15 +1106,19 @@ export const api = {
   excluirConta: (id: string) => requisitar<void>(`/contas/${id}`, { method: "DELETE" }),
 
   // Lançamentos
-  listarLancamentos: (
-    ano: number,
-    filtros?: { mes?: number; tipo?: TipoLancamento; categoriaId?: string; contaId?: string },
-  ) => {
+  listarLancamentos: (ano: number, filtros?: FiltrosDeLancamentosApi) => {
     const params = new URLSearchParams();
     if (filtros?.mes) params.set("mes", String(filtros.mes));
     if (filtros?.tipo) params.set("tipo", filtros.tipo);
     if (filtros?.categoriaId) params.set("categoria_id", filtros.categoriaId);
     if (filtros?.contaId) params.set("conta_id", filtros.contaId);
+    if (filtros?.formaPagamento) params.set("forma_pagamento", filtros.formaPagamento);
+    // Só "sim": o filtro é um liga/desliga, e `parcelado=false` ("só as que não
+    // são parceladas") não é uma opção da tela.
+    if (filtros?.parcelado) params.set("parcelado", "true");
+    // Decimal como string, com duas casas (como o resto do contrato).
+    if (filtros?.valorMin !== undefined) params.set("valor_min", filtros.valorMin.toFixed(2));
+    if (filtros?.valorMax !== undefined) params.set("valor_max", filtros.valorMax.toFixed(2));
     const query = params.toString();
     return requisitar<LancamentoOut[]>(`/anos/${ano}/lancamentos${query ? `?${query}` : ""}`).then(
       (l) => l.map(paraLancamento),
