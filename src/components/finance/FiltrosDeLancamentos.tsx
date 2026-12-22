@@ -33,6 +33,7 @@ import {
 const TIPOS: TipoLancamento[] = [
   "entrada",
   "saida",
+  "estorno",
   "guardado",
   "retirado",
   "rendimento",

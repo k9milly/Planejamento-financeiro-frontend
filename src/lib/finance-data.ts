@@ -19,7 +19,10 @@ export type TipoLancamento =
   // Move dinheiro entre duas caixinhas da mesma conta (ADR-10). Nunca criado
   // pelo modal de lançamento — só por `useTransferirCaixinha` — mas aparece
   // na lista de lançamentos como qualquer outro, por isso entra no tipo.
-  | "transferencia_caixinha";
+  | "transferencia_caixinha"
+  // Dinheiro que voltou de uma compra (ADR-21): abate dos gastos e NAO conta como
+  // entrada. Vale em conta corrente (o saldo sobe) e em cartao (a fatura cai).
+  | "estorno";
 
 export type FormaPagamento = "credito" | "debito" | "pix" | "dinheiro";
 
@@ -46,6 +49,8 @@ export interface Conta {
   tipo: TipoConta;
   /** 1–31; só quando tipo === "cartao_credito". */
   diaVencimentoFatura?: number;
+  /** Só cartão: a conta corrente de onde a fatura sai por padrão. */
+  contaPagamentoPadraoId?: string;
   /**
    * Só para conta corrente. `GET /contas` não devolve saldo — o número real vem
    * de `GET /anos/{ano}/resumo` (`por_conta`), casado por `id`. Ausente numa
@@ -205,6 +210,7 @@ export const ROTULO_TIPO_LANCAMENTO: Record<TipoLancamento, string> = {
   perda: "Perda",
   transferencia: "Transferência",
   transferencia_caixinha: "Transferência entre caixinhas",
+  estorno: "Estorno",
 };
 
 export const ROTULO_FORMA_PAGAMENTO: Record<FormaPagamento, string> = {
@@ -236,3 +242,15 @@ export const ROTULO_FORMA_PAGAMENTO_FILTRO: Record<FormaPagamentoFiltro, string>
   ...ROTULO_FORMA_PAGAMENTO,
   nao_informado: "Não informado",
 };
+
+/**
+ * Cor e sinal do valor nas listas simples (Dashboard e detalhe do mês), onde só
+ * entrada, saída e estorno ganham destaque. Estorno tem cor própria (ADR-21):
+ * é dinheiro que volta, mas não é entrada — não pode parecer nenhuma das duas.
+ */
+export function apresentacaoDoValor(tipo: TipoLancamento): { classe: string; sinal: string } {
+  if (tipo === "entrada") return { classe: "text-income", sinal: "+" };
+  if (tipo === "saida") return { classe: "text-expense", sinal: "−" };
+  if (tipo === "estorno") return { classe: "text-refund", sinal: "+" };
+  return { classe: "", sinal: "" };
+}

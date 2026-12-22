@@ -118,15 +118,19 @@ export interface ResumoDaSelecao {
   quantidade: number;
   saidas: number;
   entradas: number;
+  /** Estorno abate gasto (ADR-21): aparece à parte, não entra em entradas nem em saídas. */
+  estornos: number;
 }
 
 /** Totais da seleção atual (o que está na tela), não do mês inteiro. */
 export function resumirSelecao(lancamentos: Lancamento[]): ResumoDaSelecao {
   let saidas = 0;
   let entradas = 0;
+  let estornos = 0;
   for (const l of lancamentos) {
     if (l.tipo === "saida") saidas += l.valor;
     else if (l.tipo === "entrada") entradas += l.valor;
+    else if (l.tipo === "estorno") estornos += l.valor;
   }
-  return { quantidade: lancamentos.length, saidas, entradas };
+  return { quantidade: lancamentos.length, saidas, entradas, estornos };
 }

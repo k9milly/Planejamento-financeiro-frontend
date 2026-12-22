@@ -95,8 +95,7 @@ const exemplos: { [K in keyof typeof api]: () => unknown } = {
   pagarGastoFixo: () => api.pagarGastoFixo(2026, "1", 11),
   desfazerGastoFixo: () => api.desfazerGastoFixo(2026, "1", 11),
   fatura: () => api.fatura(2026, "1", 11),
-  pagarFatura: () => api.pagarFatura(2026, "1", 11),
-  desfazerFatura: () => api.desfazerFatura(2026, "1", 11),
+  pagarFatura: () => api.pagarFatura(2026, "1", 11, { origem: "conta" }),
   listarWishlist: () => api.listarWishlist(2026),
   totalWishlist: () => api.totalWishlist(2026),
   criarDesejo: () =>

@@ -5,7 +5,7 @@ import { KpiCard } from "@/components/finance/KpiCard";
 import { useCategorias } from "@/hooks/useCategorias";
 import { useLancamentos } from "@/hooks/useLancamentos";
 import { useResumo } from "@/hooks/useResumo";
-import { MONTHS, formatBRL, formatDate } from "@/lib/finance-data";
+import { MONTHS, apresentacaoDoValor, formatBRL, formatDate } from "@/lib/finance-data";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/mes/$ano/$mes")({
@@ -40,6 +40,7 @@ function MonthDetail() {
   const mesResumo = resumo?.meses[month - 1];
   const income = mesResumo?.entradas ?? 0;
   const expense = mesResumo?.saidas ?? 0;
+  const refunds = mesResumo?.estornos ?? 0;
   const balance = mesResumo?.saldo ?? 0;
   const savingRate = income > 0 ? ((income - expense) / income) * 100 : 0;
 
@@ -89,7 +90,10 @@ function MonthDetail() {
         <KpiCard
           label="Saídas"
           value={formatBRL(expense)}
-          hint={`${linhas.filter((t) => t.tipo === "saida").length} lançamentos`}
+          hint={
+            `${linhas.filter((t) => t.tipo === "saida").length} lançamentos` +
+            (refunds > 0 ? ` · já descontados ${formatBRL(refunds)} de estornos` : "")
+          }
           icon={ArrowDownRight}
           tone="expense"
         />
@@ -118,7 +122,7 @@ function MonthDetail() {
                 <div className="mt-1.5 h-2 rounded-full bg-surface-2">
                   <div
                     className="h-2 rounded-full bg-expense"
-                    style={{ width: `${(c.value / maxCat) * 100}%` }}
+                    style={{ width: `${Math.max(0, (c.value / maxCat) * 100)}%` }}
                   />
                 </div>
               </li>
@@ -147,10 +151,9 @@ function MonthDetail() {
                     {categorias.find((c) => c.id === t.categoriaId)?.nome ?? "—"}
                   </td>
                   <td
-                    className={`border-b border-border px-4 py-3 text-right tabular-nums ${t.tipo === "entrada" ? "text-income" : t.tipo === "saida" ? "text-expense" : ""}`}
+                    className={`border-b border-border px-4 py-3 text-right tabular-nums ${apresentacaoDoValor(t.tipo).classe}`}
                   >
-                    {t.tipo === "entrada" ? "+" : t.tipo === "saida" ? "−" : ""}{" "}
-                    {formatBRL(t.valor)}
+                    {apresentacaoDoValor(t.tipo).sinal} {formatBRL(t.valor)}
                   </td>
                 </tr>
               ))}

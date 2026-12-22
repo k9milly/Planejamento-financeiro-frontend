@@ -29,6 +29,7 @@ import type { GastoCategoria } from "@/lib/api-client";
 import {
   MONTHS,
   MONTHS_ABREVIADOS,
+  apresentacaoDoValor,
   formatBRL,
   formatDate,
   mesAtual,
@@ -93,6 +94,8 @@ function Dashboard() {
 
   const income = month !== 0 ? (mesResumo?.entradas ?? 0) : (resumo?.totalEntradas ?? 0);
   const expense = month !== 0 ? (mesResumo?.saidas ?? 0) : (resumo?.totalSaidas ?? 0);
+  // `expense` já é líquido de estornos (ADR-21); a tela diz quanto foi descontado.
+  const refunds = month !== 0 ? (mesResumo?.estornos ?? 0) : (resumo?.totalEstornos ?? 0);
   const savingRate = income > 0 ? ((income - expense) / income) * 100 : 0;
 
   // "Saldo Total" é o saldo real de fechamento — já exclui o que foi gasto
@@ -117,6 +120,11 @@ function Dashboard() {
           name: g.categoria,
           value: g.total,
         }));
+
+  // Fatia de pizza não pode ser negativa. Categoria com mais estorno que gasto
+  // (valor negativo, ADR-21) fica fora do gráfico, mas continua na lista ao lado,
+  // com o sinal.
+  const categoriasNoGrafico = byCategory.filter((c) => c.value > 0);
 
   const contasComSaldo = contas.map((c) => comSaldo(c, resumo?.porConta ?? []));
   // A fatura de cada cartão vem de `useFatura` (dentro de `CartaoFaturaCard`),
@@ -166,7 +174,11 @@ function Dashboard() {
           <KpiCard
             label="Saídas do Período"
             value={formatBRL(expense)}
-            hint="Vindo do resumo do backend"
+            hint={
+              refunds > 0
+                ? `já descontados ${formatBRL(refunds)} de estornos`
+                : "Vindo do resumo do backend"
+            }
             icon={ArrowDownRight}
             tone="expense"
             className="cursor-pointer transition-colors hover:border-primary/40"
@@ -212,7 +224,13 @@ function Dashboard() {
               </div>
             ))}
           {cartoes.map((conta) => (
-            <CartaoFaturaCard key={conta.id} cartao={conta} ano={year} mes={mesDaFatura} />
+            <CartaoFaturaCard
+              key={conta.id}
+              cartao={conta}
+              ano={year}
+              mes={mesDaFatura}
+              contas={contas}
+            />
           ))}
         </div>
       </section>
@@ -278,7 +296,7 @@ function Dashboard() {
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
-                  data={byCategory}
+                  data={categoriasNoGrafico}
                   dataKey="value"
                   nameKey="name"
                   innerRadius={62}
@@ -286,7 +304,7 @@ function Dashboard() {
                   paddingAngle={3}
                   stroke="none"
                 >
-                  {byCategory.map((entry, i) => (
+                  {categoriasNoGrafico.map((entry, i) => (
                     <Cell
                       key={entry.name}
                       fill={
@@ -341,10 +359,9 @@ function Dashboard() {
                     {categoria?.nome ?? "—"}
                   </span>
                   <span
-                    className={`w-32 text-right tabular-nums ${t.tipo === "entrada" ? "text-income" : t.tipo === "saida" ? "text-expense" : ""}`}
+                    className={`w-32 text-right tabular-nums ${apresentacaoDoValor(t.tipo).classe}`}
                   >
-                    {t.tipo === "entrada" ? "+" : t.tipo === "saida" ? "−" : ""}{" "}
-                    {formatBRL(t.valor)}
+                    {apresentacaoDoValor(t.tipo).sinal} {formatBRL(t.valor)}
                   </span>
                 </li>
               );

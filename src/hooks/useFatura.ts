@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, ErroApi } from "@/lib/api-client";
+import { api, ErroApi, type FaturaPagarDados } from "@/lib/api-client";
 
 export function useFatura(ano: number, cartaoId: string | undefined, mes: number) {
   return useQuery({
@@ -13,10 +13,16 @@ export function useFatura(ano: number, cartaoId: string | undefined, mes: number
   });
 }
 
+/**
+ * Pagar muda bem mais que a fatura: é um lançamento novo (transferência ou
+ * entrada), então a lista, o resumo (saldos, entradas) e os alertas também.
+ * Desfazer um pagamento é apagar o lançamento — e `useExcluirLancamento` já
+ * invalida tudo isso, então não há hook de "desfazer" aqui (ADR-22).
+ */
 function invalidarTudo(qc: ReturnType<typeof useQueryClient>, ano: number, cartaoId: string) {
   qc.invalidateQueries({ queryKey: ["fatura", ano, cartaoId] });
+  qc.invalidateQueries({ queryKey: ["lancamentos", ano] });
   qc.invalidateQueries({ queryKey: ["resumo", ano] });
-  // Pagar/desfazer muda se esta fatura aparece em GET /alertas (ADR-06).
   qc.invalidateQueries({ queryKey: ["alertas"] });
 }
 
@@ -26,21 +32,12 @@ export function usePagarFatura(ano: number) {
     mutationFn: ({
       cartaoId,
       mes,
-      contaPagamentoId,
+      dados,
     }: {
       cartaoId: string;
       mes: number;
-      contaPagamentoId?: string;
-    }) => api.pagarFatura(ano, cartaoId, mes, contaPagamentoId),
-    onSuccess: (_dados, variaveis) => invalidarTudo(qc, ano, variaveis.cartaoId),
-  });
-}
-
-export function useDesfazerFatura(ano: number) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ cartaoId, mes }: { cartaoId: string; mes: number }) =>
-      api.desfazerFatura(ano, cartaoId, mes),
+      dados: FaturaPagarDados;
+    }) => api.pagarFatura(ano, cartaoId, mes, dados),
     onSuccess: (_dados, variaveis) => invalidarTudo(qc, ano, variaveis.cartaoId),
   });
 }

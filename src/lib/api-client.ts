@@ -259,6 +259,9 @@ function paraConta(out: ContaOut): Conta {
     ...(out.dia_vencimento_fatura != null
       ? { diaVencimentoFatura: out.dia_vencimento_fatura }
       : {}),
+    ...(out.conta_pagamento_padrao_id != null
+      ? { contaPagamentoPadraoId: String(out.conta_pagamento_padrao_id) }
+      : {}),
   };
 }
 
@@ -354,7 +357,10 @@ export interface ResumoMes {
   mes: number;
   nomeMes: string;
   entradas: number;
+  /** LÍQUIDA (ADR-21): gastos menos estornos. Para o bruto, some `estornos` de volta. */
   saidas: number;
+  /** Quanto foi estornado no mês — já descontado de `saidas`. */
+  estornos: number;
   guardadoNoMes: number;
   saldo: number;
   saldoInicial: number;
@@ -373,7 +379,9 @@ export interface ResumoAno {
   totalGuardado: number;
   saldoFinal: number;
   totalEntradas: number;
+  /** Líquido de estornos, como `saidas` de cada mês. */
   totalSaidas: number;
+  totalEstornos: number;
   porConta: CarteirasConta[];
   porCartao: CarteirasConta[];
   meses: ResumoMes[];
@@ -396,6 +404,7 @@ interface ResumoMesOut {
   nome_mes: string;
   entradas: string;
   saidas: string;
+  estornos: string;
   guardado_no_mes: string;
   saldo: string;
   saldo_inicial: string;
@@ -414,6 +423,7 @@ interface ResumoAnoOut {
   saldo_final: string;
   total_entradas: string;
   total_saidas: string;
+  total_estornos: string;
   por_conta: CarteirasContaOut[];
   por_cartao: CarteirasContaOut[];
   meses: ResumoMesOut[];
@@ -438,6 +448,7 @@ const paraResumoMes = (out: ResumoMesOut): ResumoMes => ({
   nomeMes: out.nome_mes,
   entradas: n(out.entradas),
   saidas: n(out.saidas),
+  estornos: n(out.estornos),
   guardadoNoMes: n(out.guardado_no_mes),
   saldo: n(out.saldo),
   saldoInicial: n(out.saldo_inicial),
@@ -457,6 +468,7 @@ const paraResumoAno = (out: ResumoAnoOut): ResumoAno => ({
   saldoFinal: n(out.saldo_final),
   totalEntradas: n(out.total_entradas),
   totalSaidas: n(out.total_saidas),
+  totalEstornos: n(out.total_estornos),
   porConta: out.por_conta.map(paraCarteiras),
   porCartao: out.por_cartao.map(paraCarteiras),
   meses: out.meses.map(paraResumoMes),
@@ -488,15 +500,34 @@ export interface FiltrosDeLancamentosApi {
 // Fatura de cartão
 // --------------------------------------------------------------------------- //
 
+/**
+ * Situação da fatura, **calculada** pelo backend do valor em aberto e dos
+ * pagamentos do mês (ADR-22). Antes era "pendente" | "pago", gravado uma vez por
+ * mês — e podia contradizer o valor: pagou, comprou de novo, e o botão de pagar
+ * sumia com dinheiro em aberto.
+ *
+ * | em aberto | pagamentos no mês | situação   |
+ * | --------- | ----------------- | ---------- |
+ * | > 0       | nenhum            | pendente   |
+ * | > 0       | algum             | parcial    |
+ * | ≤ 0       | algum             | paga       |
+ * | ≤ 0       | nenhum            | sem_valor  |
+ */
+export type SituacaoFatura = "pendente" | "parcial" | "paga" | "sem_valor";
+
 export interface Fatura {
   cartaoId: string;
   ano: number;
   mes: number;
+  /** Negativo = crédito a favor (pagou a mais, ou estorno maior que a fatura). */
   valorEmAberto: number;
   /** Fatura do mês + parcelas futuras já contratadas (spec, seção 24). */
   totalComprometido: number;
-  situacao: "pendente" | "pago";
-  lancamentoId: string | null;
+  /** Soma dos pagamentos com data dentro do mês. */
+  totalPagoNoMes: number;
+  situacao: SituacaoFatura;
+  /** Os pagamentos do mês, do mais antigo ao mais novo — cada um é um lançamento. */
+  pagamentos: Lancamento[];
   diaVencimento: number;
 }
 
@@ -506,9 +537,27 @@ interface FaturaOut {
   mes: number;
   valor_em_aberto: string;
   total_comprometido: string;
-  situacao: "pendente" | "pago";
-  lancamento_id: number | null;
+  total_pago_no_mes: string;
+  situacao: SituacaoFatura;
+  pagamentos: LancamentoOut[];
   dia_vencimento: number;
+}
+
+/**
+ * O que a pessoa informa ao pagar (ADR-22). Tudo opcional menos a origem na tela.
+ * O backend **recusa** (422), em vez de ignorar, os campos que contradizem a
+ * origem: `terceiro` com conta de pagamento, ou `conta` com nome de pagador.
+ */
+export interface FaturaPagarDados {
+  /** Omitido = tudo que está em aberto. */
+  valor?: number;
+  origem: "conta" | "terceiro";
+  /** Só com origem `conta`. */
+  contaPagamentoId?: string;
+  /** Só com origem `terceiro`; opcional, vai para a descrição. */
+  pagador?: string;
+  /** ISO yyyy-mm-dd, do mês da fatura. Omitido = dia do vencimento. */
+  data?: string;
 }
 
 const paraFatura = (out: FaturaOut): Fatura => ({
@@ -517,8 +566,9 @@ const paraFatura = (out: FaturaOut): Fatura => ({
   mes: out.mes,
   valorEmAberto: n(out.valor_em_aberto),
   totalComprometido: n(out.total_comprometido),
+  totalPagoNoMes: n(out.total_pago_no_mes),
   situacao: out.situacao,
-  lancamentoId: out.lancamento_id != null ? String(out.lancamento_id) : null,
+  pagamentos: out.pagamentos.map(paraLancamento),
   diaVencimento: out.dia_vencimento,
 });
 
@@ -796,19 +846,22 @@ function paraAlerta(out: AlertaOut): Alerta {
 // --------------------------------------------------------------------------- //
 // Importação de extrato — CSV, XLSX e OFX (ADR-08). Prévia não grava nada;
 // confirmar cria os lançamentos aprovados. `tipo_sugerido` é `TipoLancamento`
-// (7 valores) no OpenAPI, mas a prévia só produz entrada/saida na prática —
-// tipado estreito aqui de propósito, mais fiel ao contrato real do que o
-// schema gerado (ver especificacao-tecnica-funcional.md, seção 13).
+// (9 valores) no OpenAPI, mas a prévia só produz entrada, saída e estorno na
+// prática — tipado estreito aqui de propósito, mais fiel ao contrato real do
+// que o schema gerado (ver especificacao-tecnica-funcional.md, seções 13 e 27).
 // --------------------------------------------------------------------------- //
 
 export type FormatoImportacao = "csv" | "xlsx" | "ofx" | "pdf";
+
+/** O que a importação sabe criar. Estorno: linha negativa da fatura do cartão (ADR-21). */
+export type TipoImportavel = "entrada" | "saida" | "estorno";
 
 interface TransacaoPreviaOut {
   fitid: string;
   data: string;
   valor: string;
   descricao: string;
-  tipo_sugerido: "entrada" | "saida";
+  tipo_sugerido: TipoImportavel;
   /** Só vem preenchida na fatura de cartão (sempre "credito"); extrato de conta vem `null`. */
   forma_pagamento_sugerida: FormaPagamento | null;
   categoria_sugerida_id: number | null;
@@ -829,7 +882,7 @@ export interface TransacaoPrevia {
   data: string;
   valor: number;
   descricao: string;
-  tipoSugerido: "entrada" | "saida";
+  tipoSugerido: TipoImportavel;
   /**
    * Preenchida só ao importar a fatura de um cartão ("credito"). Precisa voltar
    * em `TransacaoParaConfirmar.formaPagamento`: sem ela, o backend recusa a
@@ -874,7 +927,7 @@ export interface TransacaoParaConfirmar {
   fitid: string;
   data: string;
   valor: number;
-  tipo: "entrada" | "saida";
+  tipo: TipoImportavel;
   contaId: string;
   categoriaId?: string;
   /** Devolve `TransacaoPrevia.formaPagamentoSugerida` quando ela veio preenchida. */
@@ -1199,15 +1252,26 @@ export const api = {
   // Fatura de cartão
   fatura: (ano: number, cartaoId: string, mes: number) =>
     requisitar<FaturaOut>(`/anos/${ano}/cartoes/${cartaoId}/fatura/${mes}`).then(paraFatura),
-  pagarFatura: (ano: number, cartaoId: string, mes: number, contaPagamentoId?: string) =>
+  // Registra UM pagamento; pode haver vários por mês. Desfazer um pagamento não
+  // tem rota própria: é `excluirLancamento` com o id que vem em `pagamentos`
+  // (a rota `…/desfazer` responde 410 Gone desde o ADR-22).
+  pagarFatura: (ano: number, cartaoId: string, mes: number, dados: FaturaPagarDados) =>
     requisitar<LancamentoOut>(`/anos/${ano}/cartoes/${cartaoId}/fatura/${mes}/pagar`, {
       method: "POST",
-      ...(contaPagamentoId
-        ? { body: JSON.stringify({ conta_pagamento_id: Number(contaPagamentoId) }) }
-        : {}),
+      body: JSON.stringify({
+        origem: dados.origem,
+        // Sempre com duas casas: o backend recusa mais que isso, e um número
+        // digitado como 150,5 não pode virar "150.50000000000001".
+        ...(dados.valor !== undefined ? { valor: dados.valor.toFixed(2) } : {}),
+        ...(dados.origem === "conta" && dados.contaPagamentoId
+          ? { conta_pagamento_id: Number(dados.contaPagamentoId) }
+          : {}),
+        ...(dados.origem === "terceiro" && dados.pagador?.trim()
+          ? { pagador: dados.pagador.trim() }
+          : {}),
+        ...(dados.data ? { data: dados.data } : {}),
+      }),
     }).then(paraLancamento),
-  desfazerFatura: (ano: number, cartaoId: string, mes: number) =>
-    requisitar<void>(`/anos/${ano}/cartoes/${cartaoId}/fatura/${mes}/desfazer`, { method: "POST" }),
 
   // Wishlist
   listarWishlist: (ano: number) =>
