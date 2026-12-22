@@ -119,6 +119,23 @@ describe("acompanharToast", () => {
     quase(0.4);
   });
 
+  it.each(["pointercancel", "lostpointercapture"])(
+    "toque tomado pelo navegador (%s) também solta a barra, igual ao pointerup",
+    async (tipo) => {
+      montar();
+      await passar(1000);
+
+      toast.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      await passar(10_000);
+      quase(0.6);
+
+      // O navegador manda isto, e não `pointerup`, quando o toque vira rolagem.
+      toast.dispatchEvent(new Event(tipo, { bubbles: true }));
+      await passar(500);
+      quase(0.4);
+    },
+  );
+
   it("para com a aba escondida e continua quando ela volta", async () => {
     montar();
     await passar(1000);

@@ -14,6 +14,7 @@
 import { createElement, Fragment } from "react";
 import { toast as sonner, type ExternalToast } from "sonner";
 import { BarraDeTempoToast } from "@/components/finance/BarraDeTempoToast";
+import { vigiarToast } from "@/lib/toast-toque";
 
 /** Quanto tempo cada tipo de mensagem fica na tela, em milissegundos. */
 export const DURACAO_DO_TOAST = {
@@ -42,7 +43,10 @@ function exibir(
   opcoes?: ExternalToast,
 ) {
   const duration = opcoes?.duration ?? DURACAO_DO_TOAST[tipo];
-  return chamar(comBarra(mensagem, duration), { ...opcoes, duration });
+  const id = chamar(comBarra(mensagem, duration), { ...opcoes, duration });
+  // Plano B para a pausa do Sonner travar no celular (seção 29; ver `toast-toque.ts`).
+  vigiarToast(id, duration, sonner.dismiss);
+  return id;
 }
 
 const sucesso = (mensagem: Mensagem, opcoes?: ExternalToast) =>
