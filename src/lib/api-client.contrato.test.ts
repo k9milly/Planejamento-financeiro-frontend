@@ -128,7 +128,7 @@ const exemplos: { [K in keyof typeof api]: () => unknown } = {
   excluirCompraParcelada: () => api.excluirCompraParcelada(2026, "1"),
 };
 
-const chamadas: { metodo: string; caminho: string }[] = [];
+const chamadas: { metodo: string; caminho: string; busca: string }[] = [];
 
 beforeEach(() => {
   chamadas.length = 0;
@@ -139,6 +139,7 @@ beforeEach(() => {
         metodo: (init?.method ?? "GET").toUpperCase(),
         // `pathname` já separa a query string (`?mes=11`) do caminho.
         caminho: new URL(url).pathname,
+        busca: new URL(url).search,
       });
       return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
     }),
@@ -169,5 +170,63 @@ describe("contrato com o backend (openapi.json)", () => {
 
   it("toda função do api tem um exemplo neste arquivo", () => {
     expect(Object.keys(exemplos).sort()).toEqual(Object.keys(api).sort());
+  });
+});
+
+describe("filtros da lista de lançamentos (seção 23)", () => {
+  /** Os parâmetros de consulta que o backend aceita em `GET /anos/{ano}/lancamentos`. */
+  const operacao = rotasDoContrato["/anos/{ano}/lancamentos"]?.["get"] as {
+    parameters: { name: string; in: string }[];
+  };
+  const parametrosDoBackend = operacao.parameters
+    .filter((p) => p.in === "query")
+    .map((p) => p.name);
+
+  async function consulta(filtros?: Parameters<typeof api.listarLancamentos>[1]) {
+    chamadas.length = 0;
+    try {
+      await api.listarLancamentos(2026, filtros);
+    } catch {
+      // A resposta falsa é `{}` e a função tenta ler uma lista dela; o endereço já foi anotado.
+    }
+    return new URLSearchParams(chamadas[0]!.busca);
+  }
+
+  it("todo filtro que a tela manda existe no backend, no formato que ele espera", async () => {
+    const params = await consulta({
+      mes: 11,
+      tipo: "saida",
+      categoriaId: "3",
+      contaId: "7",
+      formaPagamento: "nao_informado",
+      parcelado: true,
+      valorMin: 10.5,
+      valorMax: 99,
+    });
+
+    for (const nome of params.keys()) expect(parametrosDoBackend, nome).toContain(nome);
+    expect(Object.fromEntries(params)).toEqual({
+      mes: "11",
+      tipo: "saida",
+      categoria_id: "3",
+      conta_id: "7",
+      forma_pagamento: "nao_informado",
+      parcelado: "true",
+      // Decimal como texto, com duas casas.
+      valor_min: "10.50",
+      valor_max: "99.00",
+    });
+  });
+
+  it("sem filtros, não manda parâmetro nenhum", async () => {
+    expect([...(await consulta()).keys()]).toEqual([]);
+  });
+
+  it("valor mínimo zero é enviado (zero é um filtro, não 'sem limite')", async () => {
+    expect((await consulta({ valorMin: 0 })).get("valor_min")).toBe("0.00");
+  });
+
+  it("'só parceladas' desligado não manda parcelado=false", async () => {
+    expect((await consulta({ parcelado: false })).has("parcelado")).toBe(false);
   });
 });
