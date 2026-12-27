@@ -36,7 +36,7 @@ export function CartaoFaturaCard({
   const { data: fatura, isError, refetch } = useFatura(ano, cartao.id, mes);
   const [pagando, setPagando] = useState(false);
   const nomeDoMes = (MONTHS[mes - 1] ?? "").toLowerCase();
-  const texto = fatura ? textoDaFatura(fatura, nomeDoMes, cartao.diaVencimentoFatura) : null;
+  const texto = fatura ? textoDaFatura(fatura, nomeDoMes, fatura.diaVencimento ?? undefined) : null;
 
   return (
     <div className="rounded-xl border border-border bg-surface-2 p-4">

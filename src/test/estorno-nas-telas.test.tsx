@@ -44,7 +44,9 @@ function pagina(rota: { options: { component?: unknown } }) {
   );
 }
 
-const contas: Conta[] = [{ id: "3", nome: "Nubank", cor: "#80f", tipo: "corrente" }];
+const contas: Conta[] = [
+  { id: "3", nome: "Nubank", cor: "#80f", tipo: "corrente", diaFechamentoFatura: null },
+];
 const categorias: Categoria[] = [
   { id: "7", nome: "Vestuário", cor: "#a0a", ativa: true },
   { id: "8", nome: "Mercado", cor: "#0a0", ativa: true },

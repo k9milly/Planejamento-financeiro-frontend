@@ -4,6 +4,7 @@ import { Pencil, Plus, Trash2, Wallet } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { AppShell } from "@/components/finance/AppShell";
 import { ApagarContaSection } from "@/components/finance/ApagarContaSection";
+import { ContaDialog } from "@/components/finance/ContaDialog";
 import { CartaoLinha } from "@/components/finance/CartaoLinha";
 import { ConfirmarExclusao } from "@/components/finance/ConfirmarExclusao";
 import { EspacoSection } from "@/components/finance/EspacoSection";
@@ -16,16 +17,10 @@ import {
   useCriarCategoria,
   useExcluirCategoria,
 } from "@/hooks/useCategorias";
-import { useAtualizarConta, useContas, useCriarConta, useExcluirConta } from "@/hooks/useContas";
+import { useContas, useExcluirConta } from "@/hooks/useContas";
 import { useResumo } from "@/hooks/useResumo";
 import { useAtualizarUsuario, useUsuario } from "@/hooks/useUsuario";
-import {
-  formatBRL,
-  mesAtual,
-  type Categoria,
-  type Conta,
-  type TipoConta,
-} from "@/lib/finance-data";
+import { formatBRL, mesAtual, type Categoria, type Conta } from "@/lib/finance-data";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -139,17 +134,6 @@ function PerfilSection() {
 // Contas
 // ---------------------------------------------------------------------------
 
-type ContaForm = {
-  nome: string;
-  cor: string;
-  tipo: TipoConta;
-  diaVencimentoFatura: string;
-};
-
-function emptyContaForm(): ContaForm {
-  return { nome: "", cor: "#820ad1", tipo: "corrente", diaVencimentoFatura: "10" };
-}
-
 /** Junta a conta (metadados, `useContas`) com o saldo do resumo — `GET /contas` não tem saldo. */
 function comSaldo(conta: Conta, porConta: { contaId: string; saldo: number }[]): Conta {
   const achou = porConta.find((c) => c.contaId === conta.id);
@@ -162,14 +146,12 @@ function ContasSection() {
   const mes = month === 0 ? mesAtual() : month;
   const { data: contas, isLoading } = useContas();
   const { data: resumo } = useResumo(year);
-  const criar = useCriarConta();
-  const atualizar = useAtualizarConta();
   const excluir = useExcluirConta();
 
-  const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState<Conta | null>(null);
+  // `null` = fechado; sem `id` = conta nova. Guarda o id, e não a conta, para o
+  // formulário sempre ler os dias atuais (eles mudam ao desfazer uma mudança).
+  const [formulario, setFormulario] = useState<{ id?: string } | null>(null);
   const [confirmando, setConfirmando] = useState<Conta | null>(null);
-  const [form, setForm] = useState<ContaForm>(emptyContaForm());
   const [pagando, setPagando] = useState<Conta | null>(null);
 
   const contasCorrentes = (contas ?? []).filter((c) => c.tipo === "corrente");
@@ -178,48 +160,6 @@ function ContasSection() {
   // resumo: o resumo anual mostra o saldo de dezembro, com as parcelas do ano
   // inteiro somadas.
   const cartoes = (contas ?? []).filter((c) => c.tipo === "cartao_credito");
-
-  function openNew() {
-    setEditing(null);
-    setForm(emptyContaForm());
-    setOpen(true);
-  }
-
-  function openEdit(conta: Conta) {
-    setEditing(conta);
-    setForm({
-      nome: conta.nome,
-      cor: conta.cor,
-      tipo: conta.tipo,
-      diaVencimentoFatura: String(conta.diaVencimentoFatura ?? 10),
-    });
-    setOpen(true);
-  }
-
-  function save() {
-    if (!form.nome.trim()) {
-      toast.error("Informe o nome da conta.");
-      return;
-    }
-    const ehCartao = form.tipo === "cartao_credito";
-    const payload = {
-      nome: form.nome.trim(),
-      cor: form.cor,
-      tipo: form.tipo,
-      diaVencimentoFatura: ehCartao ? Number(form.diaVencimentoFatura) || 10 : null,
-    };
-    const mutacao = editing
-      ? atualizar.mutateAsync({ id: editing.id, dados: payload })
-      : criar.mutateAsync(payload);
-    mutacao
-      .then(() => {
-        toast.success(editing ? "Conta atualizada." : "Conta criada.");
-        setOpen(false);
-      })
-      .catch((e) =>
-        toast.error(e instanceof Error ? e.message : "Não foi possível salvar a conta."),
-      );
-  }
 
   function confirmarExclusaoConta() {
     if (!confirmando) return;
@@ -238,7 +178,7 @@ function ContasSection() {
     <section className="panel p-5 lg:col-span-2">
       <div className="mb-4 flex items-center justify-between">
         <h2 className="text-base font-semibold">Contas</h2>
-        <Button size="sm" onClick={openNew} className="gap-2">
+        <Button size="sm" onClick={() => setFormulario({})} className="gap-2">
           <Plus size={16} /> Nova conta
         </Button>
       </div>
@@ -270,7 +210,7 @@ function ContasSection() {
                   variant="ghost"
                   size="icon"
                   aria-label="Editar conta"
-                  onClick={() => openEdit(conta)}
+                  onClick={() => setFormulario({ id: conta.id })}
                 >
                   <Pencil size={16} />
                 </Button>
@@ -292,7 +232,7 @@ function ContasSection() {
             ano={year}
             mes={mes}
             contas={contas ?? []}
-            onEditar={() => openEdit(cartao)}
+            onEditar={() => setFormulario({ id: cartao.id })}
             onExcluir={() => setConfirmando(cartao)}
             onPagar={() => setPagando(cartao)}
           />
@@ -309,67 +249,14 @@ function ContasSection() {
         saldo disponível (cor de receita).
       </p>
 
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="bg-card">
-          <DialogHeader>
-            <DialogTitle>{editing ? "Editar conta" : "Nova conta"}</DialogTitle>
-          </DialogHeader>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="grid gap-2 sm:col-span-2">
-              <Label htmlFor="conta-nome">Nome</Label>
-              <Input
-                id="conta-nome"
-                value={form.nome}
-                onChange={(e) => setForm({ ...form, nome: e.target.value })}
-                placeholder="Ex.: Nubank"
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="conta-cor">Cor</Label>
-              <Input
-                id="conta-cor"
-                type="color"
-                value={form.cor}
-                onChange={(e) => setForm({ ...form, cor: e.target.value })}
-                className="h-9 w-full p-1"
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="conta-tipo">Tipo</Label>
-              <select
-                id="conta-tipo"
-                className={selectCls}
-                value={form.tipo}
-                onChange={(e) => setForm({ ...form, tipo: e.target.value as TipoConta })}
-              >
-                <option value="corrente">Conta corrente</option>
-                <option value="cartao_credito">Cartão de crédito</option>
-              </select>
-            </div>
-            {form.tipo === "cartao_credito" && (
-              <div className="grid gap-2 sm:col-span-2">
-                <Label htmlFor="conta-dia">Dia de vencimento</Label>
-                <Input
-                  id="conta-dia"
-                  type="number"
-                  min={1}
-                  max={31}
-                  value={form.diaVencimentoFatura}
-                  onChange={(e) => setForm({ ...form, diaVencimentoFatura: e.target.value })}
-                />
-              </div>
-            )}
-          </div>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setOpen(false)}>
-              Cancelar
-            </Button>
-            <Button onClick={save} disabled={criar.isPending || atualizar.isPending}>
-              Salvar
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* Montado só quando aberto: cada abertura começa do cadastro atual. */}
+      {formulario && (
+        <ContaDialog
+          key={formulario.id ?? "nova"}
+          conta={(contas ?? []).find((c) => c.id === formulario.id)}
+          onFechar={() => setFormulario(null)}
+        />
+      )}
 
       {pagando && (
         <PagarFaturaDialog

@@ -494,6 +494,65 @@
         "title": "CategoriaOut",
         "type": "object"
       },
+      "CicloFaturaOut": {
+        "description": "Os dias de um cartão a partir de uma fatura (ADR-23).",
+        "properties": {
+          "dia_fechamento": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dia Fechamento"
+          },
+          "dia_vencimento": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dia Vencimento"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` na primeira linha: a base, que mora no próprio cartão.",
+            "title": "Id"
+          },
+          "vigente_desde": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "\"AAAA-MM\" da primeira fatura a que os dias valem; `null` = desde o início.",
+            "title": "Vigente Desde"
+          }
+        },
+        "required": [
+          "id",
+          "vigente_desde",
+          "dia_vencimento",
+          "dia_fechamento"
+        ],
+        "title": "CicloFaturaOut",
+        "type": "object"
+      },
       "CompraParceladaCriar": {
         "description": "Os dados brutos que a pessoa digitou — quem calcula é o servidor.\n\nTrês combinações válidas, e só três (ADR-14):\n\n| `tem_juros` | `modo_juros` | o que vem preenchido |\n| --- | --- | --- |\n| `False` | ausente | `valor_total` (o preço da compra) |\n| `True` | `valor` | `valor_parcela` (o que o cartão já mostra) |\n| `True` | `percentual` | `valor_total` (à vista) + `taxa_juros_pct` |\n\nO cálculo fica no backend para não existirem duas implementações da mesma\nconta, divergindo quando uma for corrigida e a outra não.",
         "properties": {
@@ -762,6 +821,19 @@
             ],
             "title": "Cor"
           },
+          "dia_fechamento_fatura": {
+            "anyOf": [
+              {
+                "maximum": 31.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dia Fechamento Fatura"
+          },
           "dia_vencimento_fatura": {
             "anyOf": [
               {
@@ -808,6 +880,21 @@
                 "type": "null"
               }
             ]
+          },
+          "vigente_desde": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "2027-03"
+            ],
+            "title": "Vigente Desde"
           }
         },
         "title": "ContaAtualizar",
@@ -831,6 +918,19 @@
             "pattern": "^#[0-9a-fA-F]{6}$",
             "title": "Cor",
             "type": "string"
+          },
+          "dia_fechamento_fatura": {
+            "anyOf": [
+              {
+                "maximum": 31.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dia Fechamento Fatura"
           },
           "dia_vencimento_fatura": {
             "anyOf": [
@@ -888,6 +988,17 @@
             "title": "Cor",
             "type": "string"
           },
+          "dia_fechamento_fatura": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dia Fechamento Fatura"
+          },
           "dia_vencimento_fatura": {
             "anyOf": [
               {
@@ -923,6 +1034,7 @@
           "ativa",
           "tipo",
           "dia_vencimento_fatura",
+          "dia_fechamento_fatura",
           "conta_pagamento_padrao_id"
         ],
         "title": "ContaOut",
@@ -5658,6 +5770,7 @@
         ]
       },
       "patch": {
+        "description": "Edita uma conta. Num cartão, também os dias de fechamento e vencimento.\n\n## Mudar um dia de fatura (ADR-23)\n\nOs dias do cartão têm histórico, e o que decide o que acontece com as\nfaturas antigas é o `vigente_desde`:\n\n| `vigente_desde` | O que acontece |\n| --- | --- |\n| `\"2027-03\"` | Cria (ou troca) a mudança da fatura de março/2027. As faturas anteriores **não mudam**. É o caso \"o banco mudou o dia\". |\n| omitido, cartão **sem** mudanças registradas | Troca os dias do cartão inteiro. É o caso \"errei o dia no cadastro\", e o comportamento de sempre. |\n| omitido, cartão **com** mudanças registradas | `422`: trocar tudo apagaria o histórico sem a pessoa ter pedido. |\n\nMudar só um dos dois dias copia o outro do que valia naquela fatura.",
         "operationId": "atualizar_contas__conta_id__patch",
         "parameters": [
           {
@@ -6000,6 +6113,109 @@
         "summary": "Edita nome, meta vinculada ou saldo inicial",
         "tags": [
           "caixinhas"
+        ]
+      }
+    },
+    "/contas/{conta_id}/ciclos-fatura": {
+      "get": {
+        "description": "Do mais antigo ao mais novo. A primeira linha (`id: null`) é a base, que\nvale desde o início até a primeira mudança.",
+        "operationId": "listar_ciclos_contas__conta_id__ciclos_fatura_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conta_id",
+            "required": true,
+            "schema": {
+              "title": "Conta Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CicloFaturaOut"
+                  },
+                  "title": "Response Listar Ciclos Contas  Conta Id  Ciclos Fatura Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Os dias de fechamento e vencimento do cartão, ao longo do tempo",
+        "tags": [
+          "contas"
+        ]
+      }
+    },
+    "/contas/{conta_id}/ciclos-fatura/{ciclo_id}": {
+      "delete": {
+        "description": "As faturas voltam a usar a mudança anterior (ou a base do cartão).\n\nA base não aparece como linha com `id` e portanto não pode ser apagada: é o\nque vale quando nenhuma mudança vale, e sem ela um mês antigo ficaria sem\ndia de vencimento.",
+        "operationId": "apagar_ciclo_contas__conta_id__ciclos_fatura__ciclo_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conta_id",
+            "required": true,
+            "schema": {
+              "title": "Conta Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ciclo_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Ciclo Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Desfaz uma mudança de dia",
+        "tags": [
+          "contas"
         ]
       }
     },

@@ -28,12 +28,25 @@ const cartao: Conta = {
   nome: "Cartão Mercado Pago",
   cor: "#820ad1",
   tipo: "cartao_credito",
+  diaFechamentoFatura: null,
   diaVencimentoFatura: 10,
   contaPagamentoPadraoId: "5",
 };
 
-const contaCorrente: Conta = { id: "5", nome: "Conta Corrente", cor: "#00aa00", tipo: "corrente" };
-const outraConta: Conta = { id: "6", nome: "Poupança", cor: "#0000aa", tipo: "corrente" };
+const contaCorrente: Conta = {
+  id: "5",
+  nome: "Conta Corrente",
+  cor: "#00aa00",
+  tipo: "corrente",
+  diaFechamentoFatura: null,
+};
+const outraConta: Conta = {
+  id: "6",
+  nome: "Poupança",
+  cor: "#0000aa",
+  tipo: "corrente",
+  diaFechamentoFatura: null,
+};
 const contas: Conta[] = [outraConta, contaCorrente, cartao];
 
 function fatura(extra: Partial<Fatura> = {}): Fatura {
@@ -628,5 +641,35 @@ describe("PagarFaturaDialog", () => {
 
     fireEvent.click(screen.getByLabelText(/Outra pessoa/));
     expect(botaoConfirmar().disabled).toBe(false);
+  });
+});
+
+describe("vencimento de um mês com dia diferente do atual (ADR-23)", () => {
+  // O cartão diz dia 10 (o de hoje); a fatura deste mês vence dia 15.
+  it("o card do Dashboard usa o dia da fatura", async () => {
+    vi.spyOn(api, "fatura").mockResolvedValue(fatura({ diaVencimento: 15 }));
+    renderizar(cardDoCartao());
+
+    expect(await screen.findByText(/vence dia 15/)).toBeTruthy();
+    expect(screen.queryByText(/vence dia 10/)).toBeNull();
+  });
+
+  it("a janela de pagamento usa o dia da fatura", async () => {
+    vi.spyOn(api, "fatura").mockResolvedValue(fatura({ diaVencimento: 15 }));
+    renderizar(
+      <PagarFaturaDialog
+        cartao={cartao}
+        ano={2026}
+        mes={11}
+        contasCorrentes={[contaCorrente]}
+        onFechar={() => {}}
+      />,
+    );
+
+    expect(await screen.findByText(/Data: vencimento \(15\/11\)/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "mudar data" }));
+    expect((screen.getByLabelText("Data do pagamento") as HTMLInputElement).value).toBe(
+      "2026-11-15",
+    );
   });
 });

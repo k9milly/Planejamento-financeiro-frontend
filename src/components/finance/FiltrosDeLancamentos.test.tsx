@@ -15,8 +15,15 @@ const categorias: Categoria[] = [
   { id: "2", nome: "Lazer", cor: "#00a", ativa: true },
 ];
 const contas: Conta[] = [
-  { id: "10", nome: "Nubank", cor: "#80f", tipo: "corrente" },
-  { id: "11", nome: "Mercado Pago", cor: "#09f", tipo: "cartao_credito", diaVencimentoFatura: 10 },
+  { id: "10", nome: "Nubank", cor: "#80f", tipo: "corrente", diaFechamentoFatura: null },
+  {
+    id: "11",
+    nome: "Mercado Pago",
+    cor: "#09f",
+    tipo: "cartao_credito",
+    diaFechamentoFatura: null,
+    diaVencimentoFatura: 10,
+  },
 ];
 
 /** Guarda o estado como a tela de verdade faz (os componentes são controlados). */

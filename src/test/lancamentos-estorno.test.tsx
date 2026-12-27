@@ -28,12 +28,13 @@ vi.mock("@/components/finance/AppShell", () => ({
 }));
 
 const contas: Conta[] = [
-  { id: "3", nome: "Nubank", cor: "#80f", tipo: "corrente" },
+  { id: "3", nome: "Nubank", cor: "#80f", tipo: "corrente", diaFechamentoFatura: null },
   {
     id: "4",
     nome: "Mercado Pago",
     cor: "#09f",
     tipo: "cartao_credito",
+    diaFechamentoFatura: null,
     diaVencimentoFatura: 10,
   },
 ];

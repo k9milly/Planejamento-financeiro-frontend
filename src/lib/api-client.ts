@@ -247,6 +247,7 @@ interface ContaOut {
   ativa: boolean;
   tipo: TipoConta;
   dia_vencimento_fatura: number | null;
+  dia_fechamento_fatura: number | null;
   conta_pagamento_padrao_id: number | null;
 }
 
@@ -259,9 +260,46 @@ function paraConta(out: ContaOut): Conta {
     ...(out.dia_vencimento_fatura != null
       ? { diaVencimentoFatura: out.dia_vencimento_fatura }
       : {}),
+    diaFechamentoFatura: out.dia_fechamento_fatura ?? null,
     ...(out.conta_pagamento_padrao_id != null
       ? { contaPagamentoPadraoId: String(out.conta_pagamento_padrao_id) }
       : {}),
+  };
+}
+
+export interface ContaAtualizarDados {
+  nome?: string;
+  cor?: string;
+  tipo?: TipoConta;
+  diaVencimentoFatura?: number | null;
+  /** `null` tira o fechamento; ausente não mexe. */
+  diaFechamentoFatura?: number | null;
+  /** "AAAA-MM": a partir de qual fatura os dias valem. Ausente = o cartão inteiro. */
+  vigenteDesde?: string;
+}
+
+/** Uma linha do histórico dos dias. A primeira (`id: null`) é a base e não se apaga. */
+export interface CicloFatura {
+  id: string | null;
+  /** "AAAA-MM"; `null` = desde o início. */
+  vigenteDesde: string | null;
+  diaVencimento: number | null;
+  diaFechamento: number | null;
+}
+
+interface CicloFaturaOut {
+  id: number | null;
+  vigente_desde: string | null;
+  dia_vencimento: number | null;
+  dia_fechamento: number | null;
+}
+
+function paraCicloFatura(out: CicloFaturaOut): CicloFatura {
+  return {
+    id: out.id != null ? String(out.id) : null,
+    vigenteDesde: out.vigente_desde,
+    diaVencimento: out.dia_vencimento,
+    diaFechamento: out.dia_fechamento,
   };
 }
 
@@ -1124,6 +1162,7 @@ export const api = {
     cor?: string;
     tipo?: TipoConta;
     diaVencimentoFatura?: number | null;
+    diaFechamentoFatura?: number | null;
   }) =>
     requisitar<ContaOut>("/contas", {
       method: "POST",
@@ -1134,17 +1173,12 @@ export const api = {
         ...(dados.diaVencimentoFatura !== undefined
           ? { dia_vencimento_fatura: dados.diaVencimentoFatura }
           : {}),
+        ...(dados.diaFechamentoFatura !== undefined
+          ? { dia_fechamento_fatura: dados.diaFechamentoFatura }
+          : {}),
       }),
     }).then(paraConta),
-  atualizarConta: (
-    id: string,
-    dados: Partial<{
-      nome: string;
-      cor: string;
-      tipo: TipoConta;
-      diaVencimentoFatura: number | null;
-    }>,
-  ) =>
+  atualizarConta: (id: string, dados: ContaAtualizarDados) =>
     requisitar<ContaOut>(`/contas/${id}`, {
       method: "PATCH",
       body: JSON.stringify({
@@ -1154,9 +1188,21 @@ export const api = {
         ...(dados.diaVencimentoFatura !== undefined
           ? { dia_vencimento_fatura: dados.diaVencimentoFatura }
           : {}),
+        // `null` vai de propósito: é como se tira o dia de fechamento.
+        ...(dados.diaFechamentoFatura !== undefined
+          ? { dia_fechamento_fatura: dados.diaFechamentoFatura }
+          : {}),
+        ...(dados.vigenteDesde !== undefined ? { vigente_desde: dados.vigenteDesde } : {}),
       }),
     }).then(paraConta),
   excluirConta: (id: string) => requisitar<void>(`/contas/${id}`, { method: "DELETE" }),
+  // Histórico dos dias do cartão (ADR-23). Do mais antigo ao mais novo.
+  listarCiclosDeFatura: (contaId: string) =>
+    requisitar<CicloFaturaOut[]>(`/contas/${contaId}/ciclos-fatura`).then((l) =>
+      l.map(paraCicloFatura),
+    ),
+  desfazerMudancaDeDia: (contaId: string, cicloId: string) =>
+    requisitar<void>(`/contas/${contaId}/ciclos-fatura/${cicloId}`, { method: "DELETE" }),
 
   // Lançamentos
   listarLancamentos: (ano: number, filtros?: FiltrosDeLancamentosApi) => {

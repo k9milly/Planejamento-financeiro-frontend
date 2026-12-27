@@ -47,8 +47,14 @@ export interface Conta {
   nome: string;
   cor: string;
   tipo: TipoConta;
-  /** 1–31; só quando tipo === "cartao_credito". */
+  /**
+   * 1–31; só quando tipo === "cartao_credito". É o dia que vale **hoje**: os
+   * dias têm histórico (ADR-23). Para o vencimento da fatura de outro mês, use
+   * `Fatura.diaVencimento`.
+   */
   diaVencimentoFatura?: number;
+  /** Só cartão, opcional: o dia de fechamento que vale **hoje**. */
+  diaFechamentoFatura: number | null;
   /** Só cartão: a conta corrente de onde a fatura sai por padrão. */
   contaPagamentoPadraoId?: string;
   /**
