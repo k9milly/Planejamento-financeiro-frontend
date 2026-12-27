@@ -69,6 +69,8 @@ const exemplos: { [K in keyof typeof api]: () => unknown } = {
   criarConta: () => api.criarConta({ nome: "Nubank" }),
   atualizarConta: () => api.atualizarConta("1", { nome: "Nubank" }),
   excluirConta: () => api.excluirConta("1"),
+  listarCiclosDeFatura: () => api.listarCiclosDeFatura("1"),
+  desfazerMudancaDeDia: () => api.desfazerMudancaDeDia("1", "2"),
   listarLancamentos: () => api.listarLancamentos(2026, { mes: 11, tipo: "saida" }),
   criarLancamento: () =>
     api.criarLancamento(2026, {

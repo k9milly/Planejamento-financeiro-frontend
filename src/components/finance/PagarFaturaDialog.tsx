@@ -24,7 +24,7 @@ const doisDigitos = (n: number) => String(n).padStart(2, "0");
 const ultimoDiaDoMes = (ano: number, mes: number) => new Date(ano, mes, 0).getDate();
 
 /** O vencimento dentro do mês da fatura; dia 31 num mês de 30 dias vira o dia 30. */
-function dataDoVencimento(ano: number, mes: number, dia: number | undefined): string {
+function dataDoVencimento(ano: number, mes: number, dia: number | null | undefined): string {
   const d = Math.min(dia ?? 1, ultimoDiaDoMes(ano, mes));
   return `${ano}-${doisDigitos(mes)}-${doisDigitos(d)}`;
 }
@@ -77,8 +77,11 @@ export function PagarFaturaDialog({
   );
   const [pagador, setPagador] = useState("");
   const [mudandoData, setMudandoData] = useState(false);
-  const vencimento = dataDoVencimento(ano, mes, cartao.diaVencimentoFatura);
-  const [data, setData] = useState(vencimento);
+  // O dia vem da **fatura**, não da conta: o dia da conta é o de hoje, e o deste
+  // mês pode ser outro (ADR-23).
+  const vencimento = dataDoVencimento(ano, mes, fatura?.diaVencimento);
+  const [dataDigitada, setData] = useState<string | null>(null);
+  const data = dataDigitada ?? vencimento;
 
   const emAberto = fatura?.valorEmAberto ?? 0;
   const texto = valorDigitado ?? (fatura ? paraCampo(emAberto) : "");
@@ -260,7 +263,8 @@ export function PagarFaturaDialog({
             </>
           ) : (
             <p className="text-xs text-muted-foreground">
-              Data: vencimento ({vencimento.slice(8)}/{doisDigitos(mes)}).{" "}
+              {/* Sem a fatura ainda não se sabe o dia: não mostrar um palpite. */}
+              Data: vencimento{fatura ? ` (${vencimento.slice(8)}/${doisDigitos(mes)})` : ""}.{" "}
               <Button
                 variant="link"
                 size="sm"
